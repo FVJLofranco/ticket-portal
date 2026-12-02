@@ -7,6 +7,7 @@ import { LayoutDashboard, LogOut, PlusCircle, Ticket } from "lucide-react";
 import { api } from "@/lib/api";
 import { initials } from "@/lib/tickets";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { NotificationBell, NotificationsProvider, useNotifications } from "@/components/notifications";
 import type { SessionUser } from "@/types/ticketing";
 
 type PortalUser = SessionUser["user"] | null;
@@ -23,6 +24,16 @@ const NAV = [
   { href: "/tickets", label: "Tickets", icon: Ticket },
   { href: "/tickets/new", label: "New ticket", icon: PlusCircle },
 ];
+
+function TicketsBadge() {
+  const { total } = useNotifications();
+  if (total === 0) return null;
+  return (
+    <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[11px] font-bold leading-none text-white">
+      {total > 99 ? "99+" : total}
+    </span>
+  );
+}
 
 export function PortalShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -52,6 +63,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
     "grid h-9 w-9 place-items-center rounded-lg border border-nav-line text-nav-fg transition-colors hover:border-gold";
 
   return (
+    <NotificationsProvider enabled={Boolean(user)}>
     <div className="flex h-dvh flex-col md:flex-row">
       {/* Sidebar on wide screens, top bar on narrow ones */}
       <aside className="nav-shell flex shrink-0 flex-col md:w-64">
@@ -62,11 +74,14 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
             <span className="font-light text-nav-line">/</span>
             <span>Cloud Ticket</span>
           </Link>
-          <div className="flex gap-2 md:hidden">
-            <ThemeToggle className="!border-nav-line !text-nav-fg" />
-            <button onClick={logout} aria-label="Sign out" className={iconBtn}>
-              <LogOut className="h-4 w-4" />
-            </button>
+          <div className="flex items-center gap-2">
+            <NotificationBell />
+            <div className="flex gap-2 md:hidden">
+              <ThemeToggle className="!border-nav-line !text-nav-fg" />
+              <button onClick={logout} aria-label="Sign out" className={iconBtn}>
+                <LogOut className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -74,6 +89,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
           {NAV.map(({ href, label, icon: Icon }) => (
             <Link key={href} href={href} className={`nav-link ${isActive(href) ? "active" : ""}`}>
               <Icon className="h-4 w-4" /> {label}
+              {href === "/tickets" && <TicketsBadge />}
             </Link>
           ))}
         </nav>
@@ -105,5 +121,6 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden">{loaded ? children : null}</main>
       </UserContext.Provider>
     </div>
+    </NotificationsProvider>
   );
 }

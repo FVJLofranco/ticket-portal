@@ -9,6 +9,7 @@ import { downloadBase64, fileToBase64, formatDateTime, MAX_ATTACHMENT_BYTES } fr
 import { StatusBadge } from "@/components/badges";
 import { usePortalUser } from "@/components/portal-shell";
 import { usePolling } from "@/lib/use-polling";
+import { useNotifications } from "@/components/notifications";
 import type { Agent, Ticket, TicketAttachment, TicketComment, TicketOptions } from "@/types/ticketing";
 
 const EMPTY: Ticket = {
@@ -101,6 +102,20 @@ export default function TicketPage() {
     applyTicket(res.data, editing);
     await Promise.all([loadAttachments(ticketNo), loadComments(ticketNo)]);
   };
+
+  // While this ticket is open in a visible tab, its chat counts as read: new messages never pile up
+  // as notifications, and the bell count drops right away
+  const { refresh: refreshNotifications } = useNotifications();
+  useEffect(() => {
+    if (isNew || loading || !ticket.TicketNo) return;
+    const markRead = () => {
+      if (document.visibilityState !== "visible") return;
+      api.post("/mark-ticket-read", { TicketNo: ticket.TicketNo }).then(refreshNotifications).catch(() => {});
+    };
+    markRead();
+    document.addEventListener("visibilitychange", markRead);
+    return () => document.removeEventListener("visibilitychange", markRead);
+  }, [isNew, loading, ticket.TicketNo, comments.length, refreshNotifications]);
 
   usePolling(
     async () => {

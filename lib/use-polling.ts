@@ -5,10 +5,11 @@ import { useEffect, useRef } from "react";
 /**
  * Runs `task` every `intervalMs` while the tab is visible.
  * - Pauses while the tab is hidden and runs once straight away when it comes back.
+ * - With `immediate`, the first run happens right away instead of after one interval.
  * - Never overlaps two runs.
  * - After a failed run it waits longer (doubling, up to a minute) and recovers by itself.
  */
-export function usePolling(task: () => Promise<void>, intervalMs: number, enabled = true) {
+export function usePolling(task: () => Promise<void>, intervalMs: number, enabled = true, immediate = false) {
   const taskRef = useRef(task);
   useEffect(() => {
     taskRef.current = task;
@@ -51,12 +52,13 @@ export function usePolling(task: () => Promise<void>, intervalMs: number, enable
       }
     };
 
-    schedule();
+    if (immediate) timer = setTimeout(tick, 0);
+    else schedule();
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       stopped = true;
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [intervalMs, enabled]);
+  }, [intervalMs, enabled, immediate]);
 }

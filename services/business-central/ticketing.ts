@@ -78,6 +78,21 @@ class TicketingService {
     });
   }
 
+  // Unread chat messages on the tickets the user created or is assigned to
+  async GetNotifications(CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_GetNotifications`, {
+      _CurrUserId: CurrUserId,
+    });
+  }
+
+  // The user has seen the chat of this ticket up to its newest message
+  async MarkTicketRead(TicketNo: string, CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_MarkTicketRead`, {
+      _TicketNo: TicketNo,
+      _CurrUserId: CurrUserId,
+    });
+  }
+
   // Changes whenever the ticket, its chat or its files change. Cheap enough to poll every few seconds.
   async GetTicketVersion(TicketNo: string, CurrUserId: string) {
     return bcClient.post<BCValue>(`${SERVICE}_GetTicketVersion`, {

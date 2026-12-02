@@ -8,6 +8,7 @@ import { api, apiError } from "@/lib/api";
 import { PriorityBadge, StatusBadge } from "@/components/badges";
 import { isStaffRole, usePortalUser } from "@/components/portal-shell";
 import { usePolling } from "@/lib/use-polling";
+import { useNotifications } from "@/components/notifications";
 import { daysUntilDue, dueLabel, initials, isClosed, isDueSoon, timeAgo } from "@/lib/tickets";
 import type { Ticket } from "@/types/ticketing";
 
@@ -35,6 +36,7 @@ function TicketList() {
   const search = useSearchParams();
   const user = usePortalUser();
   const staff = isStaffRole(user?.Role);
+  const { unread } = useNotifications();
   const isAdmin = user?.Role === "Admin";
   const me = user?.UserName ?? "";
 
@@ -212,7 +214,7 @@ function TicketList() {
           <p className="py-12 text-center text-muted">No tickets found.</p>
         ) : (
           <ul>
-            {filtered.map((t) => <Row key={t.TicketNo} t={t} staff={staff} onDelete={isAdmin ? remove : undefined} />)}
+            {filtered.map((t) => <Row key={t.TicketNo} t={t} staff={staff} unread={unread(t.TicketNo)} onDelete={isAdmin ? remove : undefined} />)}
           </ul>
         )}
       </div>
@@ -220,7 +222,7 @@ function TicketList() {
   );
 }
 
-function Row({ t, staff, onDelete }: { t: Ticket; staff: boolean; onDelete?: (t: Ticket) => void }) {
+function Row({ t, staff, unread, onDelete }: { t: Ticket; staff: boolean; unread: number; onDelete?: (t: Ticket) => void }) {
   const due = dueLabel(t);
   const dueTone = due.tone === "red" ? "text-red-600 font-semibold" : due.tone === "amber" ? "text-amber-600 font-medium" : "text-muted";
   const overdue = t.IsOverdue;
@@ -230,7 +232,12 @@ function Row({ t, staff, onDelete }: { t: Ticket; staff: boolean; onDelete?: (t:
       <Link href={`/tickets/${encodeURIComponent(t.TicketNo)}`} className="flex min-w-0 flex-1 flex-col gap-2 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-baseline gap-x-2">
-            <span className="truncate font-medium">{t.Title}</span>
+            <span className={`truncate ${unread > 0 ? "font-bold" : "font-medium"}`}>{t.Title}</span>
+            {unread > 0 && (
+              <span className="grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold leading-none text-white" title={`${unread} unread message${unread === 1 ? "" : "s"}`}>
+                {unread}
+              </span>
+            )}
             {t.CreatedBy && <span className="text-xs text-muted">by {t.CreatedBy}</span>}
             <span className="text-xs font-medium text-accent">#{t.TicketNo}</span>
             {t.AttachmentCount > 0 && (
