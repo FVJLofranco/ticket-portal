@@ -20,7 +20,7 @@ const EMPTY: Ticket = {
   CreatedBy: "",
   CreatedByCompany: "",
   AssignedTo: "",
-  AssignedToJobTitle: "",
+  AssignedToDepartment: "",
   DueDate: "",
   IsOverdue: false,
   AttachmentCount: 0,
@@ -296,7 +296,7 @@ export default function TicketPage() {
                         <option value="">Unassigned</option>
                         {agents.map((a) => (
                           <option key={a.UserName} value={a.UserName}>
-                            {a.UserName}{a.JobTitle ? ` - ${a.JobTitle}` : ""}
+                            {a.UserName}{a.Department ? ` - ${a.Department}` : ""}
                           </option>
                         ))}
                       </select>
@@ -305,7 +305,7 @@ export default function TicketPage() {
                         <span className={ticket.AssignedTo ? "font-medium" : "font-semibold text-red-600"}>
                           {ticket.AssignedTo || (isStaff ? "UNASSIGNED" : "Not assigned yet")}
                         </span>
-                        {ticket.AssignedToJobTitle && <span className="text-xs text-muted">{ticket.AssignedToJobTitle}</span>}
+                        {ticket.AssignedToDepartment && <span className="text-xs text-muted">{ticket.AssignedToDepartment}</span>}
                         {canClaim && (
                           <button type="button" onClick={() => assign(user?.UserName ?? "")} disabled={assigning} className="flex items-center gap-1 rounded-lg bg-btn px-2.5 py-1 text-xs font-semibold text-btn-fg hover:opacity-90 disabled:opacity-60">
                             <UserCheck className="h-3.5 w-3.5" /> Take ticket

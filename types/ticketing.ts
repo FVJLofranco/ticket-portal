@@ -20,7 +20,7 @@ export type Ticket = {
   CreatedByCompany: string;
   UpdatedAt?: string;
   AssignedTo: string;
-  AssignedToJobTitle: string;
+  AssignedToDepartment: string;
   DueDate: string; // YYYY-MM-DD or empty
   IsOverdue: boolean;
   FirstResponseAt?: string;
@@ -59,7 +59,7 @@ export type CountItem = { Name: string; Count: number };
 
 export type AgentStats = {
   UserName: string;
-  JobTitle: string;
+  Department: string;
   Open: number;
   InProgress: number;
   HighPriority: number;
@@ -67,7 +67,7 @@ export type AgentStats = {
   Resolved: number;
 };
 
-export type Agent = { UserName: string; JobTitle: string; Role: string };
+export type Agent = { UserName: string; Department: string; Role: string };
 
 export type Dashboard = {
   Month: string;

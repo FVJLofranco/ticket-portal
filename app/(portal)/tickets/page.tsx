@@ -240,7 +240,7 @@ function Row({ t, staff, onDelete }: { t: Ticket; staff: boolean; onDelete?: (t:
           <span className={dueTone}>{due.text}</span>
           <span className="hidden text-muted xl:inline">{timeAgo(t.UpdatedAt)}</span>
           {t.AssignedTo ? (
-            <span className="inline-flex items-center gap-1.5 text-fg" title={t.AssignedToJobTitle}>
+            <span className="inline-flex items-center gap-1.5 text-fg" title={t.AssignedToDepartment}>
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent-soft text-[10px] font-semibold text-accent">{initials(t.AssignedTo)}</span>
               {t.AssignedTo}
             </span>
