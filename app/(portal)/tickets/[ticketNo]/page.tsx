@@ -1,0 +1,622 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { ArrowLeft, Download, Paperclip, Reply, Save, Send, Trash2, UserCheck, UserX, X } from "lucide-react";
+import { api, apiError } from "@/lib/api";
+import { downloadBase64, fileToBase64, formatDateTime, MAX_ATTACHMENT_BYTES } from "@/lib/files";
+import { StatusBadge } from "@/components/badges";
+import { usePortalUser } from "@/components/portal-shell";
+import type { Agent, Ticket, TicketAttachment, TicketComment, TicketOptions } from "@/types/ticketing";
+
+const EMPTY: Ticket = {
+  TicketNo: "",
+  Title: "",
+  Description: "",
+  TicketStatus: "New",
+  Priority: "Medium",
+  Category: "",
+  CreatedBy: "",
+  CreatedByCompany: "",
+  AssignedTo: "",
+  AssignedToJobTitle: "",
+  DueDate: "",
+  IsOverdue: false,
+  AttachmentCount: 0,
+};
+
+const inputClass =
+  "w-full rounded-lg border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-gold focus:ring-2 focus:ring-gold/30 disabled:cursor-not-allowed disabled:bg-hover disabled:text-muted";
+
+export default function TicketPage() {
+  const params = useParams<{ ticketNo: string }>();
+  const router = useRouter();
+  const user = usePortalUser();
+  const ticketNo = decodeURIComponent(params.ticketNo);
+  const isNew = ticketNo === "new";
+  const listUrl = "/tickets";
+  const isAdmin = user?.Role === "Admin";
+
+  const [ticket, setTicket] = useState<Ticket>(EMPTY);
+  const [options, setOptions] = useState<TicketOptions>({ TicketStatuses: [], Priorities: [], Categories: [] });
+  const [canEditStatus, setCanEditStatus] = useState(false);
+  const [canAssign, setCanAssign] = useState(false);
+  const [canClaim, setCanClaim] = useState(false);
+  const [assignedToMe, setAssignedToMe] = useState(false);
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [assigning, setAssigning] = useState(false);
+  const [attachments, setAttachments] = useState<TicketAttachment[]>([]);
+  const [comments, setComments] = useState<TicketComment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const loadAttachments = useCallback(async (no: string) => {
+    const res = await api.post("/get-ticket-attachments", { TicketNo: no });
+    setAttachments(res.data?.Attachments ?? []);
+  }, []);
+
+  const applyTicket = (data: { Ticket: Ticket; CanEditStatus?: boolean; CanAssign?: boolean; CanClaim?: boolean; IsAssignedToMe?: boolean }) => {
+    setTicket(data.Ticket);
+    setCanEditStatus(Boolean(data.CanEditStatus));
+    setCanAssign(Boolean(data.CanAssign));
+    setCanClaim(Boolean(data.CanClaim));
+    setAssignedToMe(Boolean(data.IsAssignedToMe));
+  };
+
+  const assign = async (to: string) => {
+    try {
+      setAssigning(true);
+      setError(null);
+      setNotice(null);
+      await api.post("/assign-ticket", { TicketNo: ticket.TicketNo, AssignTo: to });
+      // Picking a ticket up can also move it from New to Open, so load it again
+      const res = await api.post("/get-ticket", { TicketNo: ticket.TicketNo });
+      applyTicket(res.data);
+      setNotice(to ? `Assigned to ${to}.` : "Ticket unassigned.");
+    } catch (err) {
+      setError(apiError(err, "Failed to assign the ticket."));
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  const loadComments = useCallback(async (no: string) => {
+    const res = await api.post("/get-comments", { TicketNo: no });
+    setComments(Array.isArray(res.data) ? res.data : []);
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const opts = await api.post("/get-ticket-options");
+        setOptions(opts.data);
+        if (isNew) {
+          setTicket((t) => ({ ...t, Category: opts.data.Categories?.[0] ?? "" }));
+          setCanEditStatus(false);
+          return;
+        }
+        const res = await api.post("/get-ticket", { TicketNo: ticketNo });
+        applyTicket(res.data);
+        if (res.data.CanAssign) {
+          const list = await api.post("/get-agents");
+          setAgents(list.data?.Agents ?? []);
+        }
+        await Promise.all([loadAttachments(ticketNo), loadComments(ticketNo)]);
+      } catch (err) {
+        setError(apiError(err, "Failed to load the ticket."));
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [isNew, ticketNo, loadAttachments, loadComments]);
+
+  const set = (field: keyof Ticket, value: string) => setTicket((t) => ({ ...t, [field]: value }));
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ticket.Title.trim()) return setError("Title is required.");
+    try {
+      setSaving(true);
+      setError(null);
+      setNotice(null);
+      const res = await api.post("/upsert-ticket", {
+        TicketNo: isNew ? "" : ticket.TicketNo,
+        Title: ticket.Title,
+        Description: ticket.Description,
+        Status: canEditStatus ? ticket.TicketStatus : "",
+        Priority: ticket.Priority,
+        Category: ticket.Category,
+      });
+      if (isNew) {
+        router.replace(`${listUrl}/${encodeURIComponent(res.data.TicketNo)}`);
+      } else {
+        setNotice("Ticket saved.");
+        const fresh = await api.post("/get-ticket", { TicketNo: ticket.TicketNo });
+        applyTicket(fresh.data);
+      }
+    } catch (err) {
+      setError(apiError(err, "Failed to save the ticket."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!window.confirm(`Delete ticket ${ticket.TicketNo}? This cannot be undone.`)) return;
+    try {
+      await api.post("/delete-ticket", { TicketNo: ticket.TicketNo });
+      router.replace(listUrl);
+    } catch (err) {
+      setError(apiError(err, "Failed to delete the ticket."));
+    }
+  };
+
+  // ── Attachments ───────────────────────────────────────────────────────────
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const upload = async (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > MAX_ATTACHMENT_BYTES) return setError(`${file.name} is larger than 2 MB.`);
+    try {
+      setUploading(true);
+      setError(null);
+      await api.post("/upload-ticket-attachment", {
+        TicketNo: ticket.TicketNo,
+        FileName: file.name,
+        Base64Content: await fileToBase64(file),
+      });
+      await loadAttachments(ticket.TicketNo);
+    } catch (err) {
+      setError(apiError(err, "Failed to upload the file."));
+    } finally {
+      setUploading(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  };
+
+  const download = async (id: number) => {
+    try {
+      const res = await api.post("/get-ticket-attachment", { TicketNo: ticket.TicketNo, AttachmentId: id });
+      downloadBase64(res.data.FileName, res.data.ContentType, res.data.Base64Content);
+    } catch (err) {
+      setError(apiError(err, "Failed to download the file."));
+    }
+  };
+
+  if (loading) return <p className="p-8 text-center text-muted">Loading ticket…</p>;
+  if (!isNew && !ticket.TicketNo) {
+    return (
+      <div className="mx-auto max-w-md p-8 text-center">
+        <p className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">{error ?? "Ticket not found."}</p>
+        <Link href={listUrl} className="mt-4 inline-block text-sm text-accent hover:underline">Back to tickets</Link>
+      </div>
+    );
+  }
+
+  const readOnlyStatus = !canEditStatus;
+  const isStaff = user?.Role === "Admin" || user?.Role === "Agent";
+  // A requester can only fill in the ticket once; after that they chat
+  const canEdit = isNew || isStaff;
+  // Someone who neither created the ticket nor is assigned to it gets a heads-up before chatting
+  const me = user?.UserName ?? "";
+  const outsiderNote =
+    !isNew && me && ticket.CreatedBy !== me && ticket.AssignedTo !== me
+      ? `This ticket was created by ${ticket.CreatedBy || "another user"} and ${
+          ticket.AssignedTo ? `is assigned to ${ticket.AssignedTo}` : "is not assigned to anyone yet"
+        }. You are neither of them, and your messages will be visible to everyone on the ticket. Do you still want to chat?`
+      : null;
+
+  const label = "text-xs font-medium uppercase tracking-wider text-muted";
+
+  return (
+    // Two columns: the conversation on the left, the ticket details on the right.
+    // On wide screens the page itself never scrolls; only the chat list does.
+    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 p-4 sm:p-6 lg:min-h-0">
+      <div className="flex shrink-0 flex-wrap items-center gap-3">
+        <Link href={listUrl} className="flex items-center gap-1 text-sm text-muted hover:text-fg">
+          <ArrowLeft className="h-4 w-4" /> Tickets
+        </Link>
+        <h1 className="text-lg font-semibold">{isNew ? "New ticket" : ticket.TicketNo}</h1>
+        {!isNew && <StatusBadge value={ticket.TicketStatus} />}
+        {!isNew && isStaff && ticket.CreatedBy && (
+          <span className="text-xs text-muted">by {ticket.CreatedBy}{ticket.CreatedByCompany ? ` (${ticket.CreatedByCompany})` : ""}</span>
+        )}
+        {!isNew && isAdmin && (
+          <button onClick={remove} className="ml-auto flex items-center gap-1.5 rounded-lg border border-red-500/30 px-3 py-1.5 text-sm text-red-600 hover:bg-red-500/10">
+            <Trash2 className="h-4 w-4" /> Delete
+          </button>
+        )}
+      </div>
+
+      {error && <p className="shrink-0 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">{error}</p>}
+      {notice && !error && <p className="shrink-0 rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-600 dark:text-emerald-300">{notice}</p>}
+
+      {/* Fields on both sides belong to this one form through their form attribute */}
+      <form id="ticket-form" onSubmit={save} />
+
+      <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,28rem)]">
+        {/* ── Left: the ticket itself ──────────────────────────────────────── */}
+        <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
+          <section className="space-y-3 rounded-xl border border-line bg-card p-4 shadow-card">
+            <label className="block space-y-1">
+              <span className={label}>Title</span>
+              <input form="ticket-form" disabled={!canEdit} value={ticket.Title} maxLength={100} onChange={(e) => set("Title", e.target.value)} className={inputClass} />
+            </label>
+            <label className="block space-y-1">
+              <span className={label}>Description</span>
+              <textarea form="ticket-form" disabled={!canEdit} value={ticket.Description} maxLength={2048} rows={4} onChange={(e) => set("Description", e.target.value)} className={`${inputClass} max-h-48 resize-y`} />
+            </label>
+          </section>
+
+          <section className="rounded-xl border border-line bg-card p-4 text-sm shadow-card">
+            <h2 className="mb-3 font-semibold">Details</h2>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="block space-y-1">
+                <span className={label}>Status</span>
+                <select form="ticket-form" value={ticket.TicketStatus} disabled={readOnlyStatus} onChange={(e) => set("TicketStatus", e.target.value)} className={inputClass}>
+                  {(options.TicketStatuses.includes(ticket.TicketStatus) ? options.TicketStatuses : [ticket.TicketStatus, ...options.TicketStatuses]).map((o) => <option key={o}>{o}</option>)}
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className={label}>Priority</span>
+                <select form="ticket-form" disabled={!canEdit} value={ticket.Priority} onChange={(e) => set("Priority", e.target.value)} className={inputClass}>
+                  {options.Priorities.map((o) => <option key={o}>{o}</option>)}
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className={label}>Category</span>
+                <select form="ticket-form" disabled={!canEdit} value={ticket.Category} onChange={(e) => set("Category", e.target.value)} className={inputClass}>
+                  {options.Categories.map((o) => <option key={o}>{o}</option>)}
+                </select>
+              </label>
+            </div>
+
+            {canEdit ? (
+              <button type="submit" form="ticket-form" disabled={saving} className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg bg-btn px-4 py-2 text-sm font-semibold text-btn-fg hover:opacity-90 disabled:opacity-60 sm:w-auto">
+                <Save className="h-4 w-4" /> {saving ? "Saving…" : isNew ? "Create ticket" : "Save changes"}
+              </button>
+            ) : (
+              <p className="mt-3 text-xs text-muted">
+                The ticket can no longer be edited. Use the chat to add more information.
+              </p>
+            )}
+
+            {!isNew && (
+              <dl className="mt-4 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
+                <div>
+                  <dt className={label}>Assigned to</dt>
+                  <dd className="mt-1">
+                    {canAssign ? (
+                      <select value={ticket.AssignedTo} disabled={assigning} onChange={(e) => assign(e.target.value)} className={inputClass}>
+                        <option value="">Unassigned</option>
+                        {agents.map((a) => (
+                          <option key={a.UserName} value={a.UserName}>
+                            {a.UserName}{a.JobTitle ? ` - ${a.JobTitle}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={ticket.AssignedTo ? "font-medium" : "font-semibold text-red-600"}>
+                          {ticket.AssignedTo || (isStaff ? "UNASSIGNED" : "Not assigned yet")}
+                        </span>
+                        {ticket.AssignedToJobTitle && <span className="text-xs text-muted">{ticket.AssignedToJobTitle}</span>}
+                        {canClaim && (
+                          <button type="button" onClick={() => assign(user?.UserName ?? "")} disabled={assigning} className="flex items-center gap-1 rounded-lg bg-btn px-2.5 py-1 text-xs font-semibold text-btn-fg hover:opacity-90 disabled:opacity-60">
+                            <UserCheck className="h-3.5 w-3.5" /> Take ticket
+                          </button>
+                        )}
+                        {assignedToMe && (
+                          <button type="button" onClick={() => assign("")} disabled={assigning} className="flex items-center gap-1 rounded-lg border border-line px-2.5 py-1 text-xs hover:bg-hover disabled:opacity-60">
+                            <UserX className="h-3.5 w-3.5" /> Release
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </dd>
+                </div>
+              </dl>
+            )}
+          </section>
+
+          {!isNew && (
+            <section className="rounded-xl border border-line bg-card p-4 shadow-card">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-1.5 text-sm font-semibold"><Paperclip className="h-4 w-4" /> Attachments ({attachments.length})</h2>
+                <input ref={fileInput} type="file" hidden onChange={(e) => upload(e.target.files?.[0])} />
+                <button type="button" onClick={() => fileInput.current?.click()} disabled={uploading} className="rounded-lg border border-line px-2.5 py-1 text-xs font-medium hover:bg-hover disabled:opacity-60">
+                  {uploading ? "Uploading…" : "Add file"}
+                </button>
+              </div>
+              {attachments.length === 0 ? (
+                <p className="text-xs text-muted">No files yet. Max 2 MB each.</p>
+              ) : (
+                <ul className="grid gap-1 sm:grid-cols-2">
+                  {attachments.map((a) => (
+                    <li key={a.Id}>
+                      <button type="button" onClick={() => download(a.Id)} title="Download" className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-fg hover:bg-hover">
+                        <Download className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{a.FileName}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+        </div>
+
+        {/* ── Right: the conversation, full height ────────────────────────── */}
+        <aside className="flex min-w-0 flex-col lg:min-h-0">
+          {isNew ? (
+            <p className="rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">
+              Create the ticket first, then you can chat and add attachments.
+            </p>
+          ) : (
+            <Comments ticketNo={ticket.TicketNo} outsiderNote={outsiderNote} comments={comments} reload={() => loadComments(ticket.TicketNo)} onError={setError} />
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+// ─── Chat ───────────────────────────────────────────────────────────────────
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;
+const isImageFile = (name: string, type?: string) => IMAGE_EXT.test(name) || Boolean(type?.startsWith("image/") && type !== "image/svg+xml");
+
+// Image attachments load once and are kept for the rest of the visit
+const imageCache = new Map<string, string>();
+
+function ChatImage({
+  ticketNo,
+  id,
+  name,
+  onOpen,
+  onError,
+}: {
+  ticketNo: string;
+  id: number;
+  name: string;
+  onOpen: (src: string, name: string, id: number) => void;
+  onError: (message: string | null) => void;
+}) {
+  const key = `${ticketNo}:${id}`;
+  const [src, setSrc] = useState<string | null>(imageCache.get(key) ?? null);
+
+  useEffect(() => {
+    if (imageCache.has(key)) return;
+    let cancelled = false;
+    api
+      .post("/get-ticket-attachment", { TicketNo: ticketNo, AttachmentId: id })
+      .then((res) => {
+        const url = `data:${res.data.ContentType || "image/png"};base64,${res.data.Base64Content}`;
+        imageCache.set(key, url);
+        if (!cancelled) setSrc(url);
+      })
+      .catch((err) => !cancelled && onError(apiError(err, "Failed to load the image.")));
+    return () => {
+      cancelled = true;
+    };
+  }, [key, ticketNo, id, onError]);
+
+  if (!src) return <div className="mt-2 h-24 w-40 animate-pulse rounded-lg bg-hover" aria-label="Loading image" />;
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={name}
+      onClick={() => onOpen(src, name, id)}
+      className="mt-2 max-h-56 max-w-full cursor-zoom-in rounded-lg border border-line object-contain"
+    />
+  );
+}
+
+function Comments({
+  ticketNo,
+  outsiderNote,
+  comments,
+  reload,
+  onError,
+}: {
+  ticketNo: string;
+  outsiderNote: string | null;
+  comments: TicketComment[];
+  reload: () => Promise<void>;
+  onError: (message: string | null) => void;
+}) {
+  const [text, setText] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [replyTo, setReplyTo] = useState<TicketComment | null>(null);
+  const [sending, setSending] = useState(false);
+  // Asked once per visit: after they confirm, further messages go straight through
+  const [askConfirm, setAskConfirm] = useState(false);
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [lightbox, setLightbox] = useState<{ src: string; name: string; id: number } | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // Thumbnail of an image that is about to be sent
+  const preview = useMemo(() => (file && isImageFile(file.name, file.type) ? URL.createObjectURL(file) : null), [file]);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  // Ctrl+V with an image on the clipboard (a screenshot, a copied picture) attaches it
+  const onPaste = (e: React.ClipboardEvent) => {
+    const pasted = Array.from(e.clipboardData.files).find((f) => isImageFile(f.name, f.type));
+    if (!pasted) return; // plain text pastes as usual
+    e.preventDefault();
+    if (pasted.size > MAX_ATTACHMENT_BYTES) return onError("The pasted image is larger than 2 MB.");
+    const ext = (pasted.type.split("/")[1] || "png").replace("jpeg", "jpg");
+    setFile(new File([pasted], `pasted-image-${Date.now()}.${ext}`, { type: pasted.type }));
+    onError(null);
+  };
+
+  const visible = comments.filter((c) => (c["Comment Type"] ?? "Comment") === "Comment");
+  const roots = visible.filter((c) => !c.ParentEntryNo);
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
+  }, [visible.length]);
+
+  const send = async (confirmed = false) => {
+    if (!text.trim() && !file) return;
+    if (outsiderNote && !acknowledged && !confirmed) {
+      setAskConfirm(true);
+      return;
+    }
+    setAskConfirm(false);
+    if (confirmed) setAcknowledged(true);
+    if (file && file.size > MAX_ATTACHMENT_BYTES) return onError(`${file.name} is larger than 2 MB.`);
+    try {
+      setSending(true);
+      onError(null);
+      await api.post("/create-comment", {
+        TicketNo: ticketNo,
+        CommentText: text,
+        ParentEntryNo: replyTo?.EntryNo ?? 0,
+        FileName: file?.name ?? "",
+        Base64Content: file ? await fileToBase64(file) : "",
+      });
+      setText("");
+      setFile(null);
+      setReplyTo(null);
+      if (fileInput.current) fileInput.current.value = "";
+      await reload();
+    } catch (err) {
+      onError(apiError(err, "Failed to send the message."));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const downloadAttachment = async (id: number) => {
+    try {
+      const res = await api.post("/get-ticket-attachment", { TicketNo: ticketNo, AttachmentId: id });
+      downloadBase64(res.data.FileName, res.data.ContentType, res.data.Base64Content);
+    } catch (err) {
+      onError(apiError(err, "Failed to download the file."));
+    }
+  };
+
+  const Item = ({ c, reply }: { c: TicketComment; reply?: boolean }) => (
+    <div className={`rounded-lg border border-line bg-card p-3 ${reply ? "ml-6" : ""}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+        <span className="font-medium text-fg">{c["User Id"]}</span>
+        <span>{formatDateTime(c.DateTime)}</span>
+      </div>
+      <p className="mt-1 whitespace-pre-wrap break-words text-sm">{c["Comment Text"]}</p>
+      {c.Attachment && isImageFile(c.Attachment.FileName, c.Attachment.ContentType) ? (
+        <ChatImage
+          ticketNo={ticketNo}
+          id={c.Attachment.Id}
+          name={c.Attachment.FileName}
+          onOpen={(src, name, id) => setLightbox({ src, name, id })}
+          onError={onError}
+        />
+      ) : (
+        c.Attachment && (
+          <button onClick={() => downloadAttachment(c.Attachment!.Id)} className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs hover:bg-hover">
+            <Paperclip className="h-3 w-3" /> {c.Attachment.FileName}
+          </button>
+        )
+      )}
+      {c.AttachmentDeleted && <p className="mt-2 text-xs italic text-muted">Attachment was removed.</p>}
+      {!reply && (
+        <button onClick={() => setReplyTo(c)} className="mt-2 flex items-center gap-1 text-xs font-medium text-accent hover:underline">
+          <Reply className="h-3 w-3" /> Reply
+        </button>
+      )}
+    </div>
+  );
+
+  return (
+    <section className="flex h-[28rem] flex-col overflow-hidden rounded-xl lg:h-auto lg:min-h-48 lg:flex-1 border border-line bg-hover shadow-card">
+      <h2 className="shrink-0 border-b border-line bg-card px-4 py-2.5 text-sm font-medium">Chat ({visible.length})</h2>
+
+      {/* The only scrollable area of the page */}
+      <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+        {roots.length === 0 && <p className="py-6 text-center text-sm text-muted">No messages yet. Start the conversation.</p>}
+        {roots.map((c) => (
+          <div key={c.EntryNo} className="space-y-2">
+            <Item c={c} />
+            {visible.filter((r) => r.ParentEntryNo === c.EntryNo).map((r) => <Item key={r.EntryNo} c={r} reply />)}
+          </div>
+        ))}
+      </div>
+
+      <div className="shrink-0 space-y-2 border-t border-line bg-card p-3">
+        {askConfirm && outsiderNote && (
+          <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-200">
+            <p>{outsiderNote}</p>
+            <div className="flex gap-2">
+              <button onClick={() => send(true)} disabled={sending} className="rounded-md bg-amber-600 px-3 py-1 font-semibold text-white hover:bg-amber-700 disabled:opacity-60">
+                Yes, send anyway
+              </button>
+              <button onClick={() => setAskConfirm(false)} className="rounded-md border border-amber-500/40 px-3 py-1 hover:bg-amber-500/20">
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+        {replyTo && (
+          <div className="flex items-center justify-between rounded-lg bg-accent-soft px-3 py-1.5 text-xs text-accent">
+            <span className="truncate">Replying to {replyTo["User Id"]}</span>
+            <button onClick={() => setReplyTo(null)} aria-label="Cancel reply"><X className="h-3.5 w-3.5" /></button>
+          </div>
+        )}
+        {file && (
+          <div className="flex items-center justify-between gap-3 rounded-lg bg-hover px-3 py-1.5 text-xs">
+            {preview && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={preview} alt="" className="h-12 w-12 shrink-0 rounded-md border border-line object-cover" />
+            )}
+            <span className="min-w-0 flex-1 truncate">{file.name}</span>
+            <button onClick={() => { setFile(null); if (fileInput.current) fileInput.current.value = ""; }} aria-label="Remove file"><X className="h-3.5 w-3.5" /></button>
+          </div>
+        )}
+        <div className="flex items-end gap-2">
+          <textarea
+            value={text}
+            maxLength={2000}
+            rows={2}
+            onChange={(e) => setText(e.target.value)}
+            onPaste={onPaste}
+            onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); }}
+            placeholder="Write a message… (Ctrl+Enter to send, paste an image with Ctrl+V)"
+            className={`${inputClass} max-h-28 resize-none`}
+          />
+          <input ref={fileInput} type="file" hidden onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          <button onClick={() => fileInput.current?.click()} aria-label="Attach file" className="rounded-lg border border-line p-2.5 hover:bg-hover">
+            <Paperclip className="h-4 w-4" />
+          </button>
+          <button onClick={() => send()} disabled={sending || (!text.trim() && !file)} className="flex items-center gap-1.5 rounded-lg bg-btn px-4 py-2.5 text-sm font-semibold text-btn-fg hover:opacity-90 disabled:opacity-60">
+            <Send className="h-4 w-4" /> {sending ? "Sending…" : "Send"}
+          </button>
+        </div>
+      </div>
+
+      {lightbox && (
+        <div
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-black/80 p-4"
+          onClick={() => setLightbox(null)}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={lightbox.src} alt={lightbox.name} className="max-h-[80vh] max-w-full rounded-lg object-contain" />
+          <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
+            <button onClick={() => downloadAttachment(lightbox.id)} className="flex items-center gap-1.5 rounded-lg bg-btn px-3 py-1.5 text-sm font-semibold text-btn-fg hover:opacity-90">
+              <Download className="h-4 w-4" /> Download
+            </button>
+            <button onClick={() => setLightbox(null)} className="rounded-lg border border-white/40 px-3 py-1.5 text-sm text-white hover:bg-white/10">
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

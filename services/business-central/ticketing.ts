@@ -1,0 +1,163 @@
+import { bcClient } from "./client";
+
+// Web service name of codeunit 60402 "CLD Integration Management" in Business Central.
+// Register it on the Web Services page (Object Type: Codeunit, Object ID: 60402,
+// Service Name: TicketingAPI, Published: yes). Each procedure is then exposed as
+// an OData action named "<ServiceName>_<ProcedureName>", with the AL parameter
+// names (including the leading underscore) as the JSON body fields.
+const SERVICE = "TicketingAPI";
+
+type BCValue = { value: string };
+
+class TicketingService {
+  // ── Login ──────────────────────────────────────────────────────────────────
+  async OTPGeneration(EmailAddress: string, VerificationType: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_OTPGeneration`, {
+      _EmailAddress: EmailAddress,
+      _VerificationType: VerificationType,
+    });
+  }
+
+  async OTPValidation(EntryNo: string, OTP: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_OTPValidation`, {
+      _EntryNo: EntryNo,
+      _OTP: OTP,
+    });
+  }
+
+  async LoginAuth(EmailAddress: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_LoginAuth`, {
+      _EmailAddress: EmailAddress,
+    });
+  }
+
+  // ── Tickets ────────────────────────────────────────────────────────────────
+  async GetTicketOptions() {
+    return bcClient.post<BCValue>(`${SERVICE}_GetTicketOptions`, {});
+  }
+
+  async GetTicketList(CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_GetTicketList`, {
+      _CurrUserId: CurrUserId,
+    });
+  }
+
+  async GetTicket(TicketNo: string, CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_GetTicket`, {
+      _TicketNo: TicketNo,
+      _CurrUserId: CurrUserId,
+    });
+  }
+
+  // Blank TicketNo creates a new ticket; otherwise the ticket is updated.
+  // Blank values are left unchanged on update.
+  async UpsertTicket(
+    TicketNo: string,
+    Title: string,
+    Description: string,
+    Status: string,
+    Priority: string,
+    Category: string,
+    CurrUserId: string,
+  ) {
+    return bcClient.post<BCValue>(`${SERVICE}_UpsertTicket`, {
+      _TicketNo: TicketNo,
+      _Title: Title,
+      _Description: Description,
+      _Status: Status,
+      _Priority: Priority,
+      _Category: Category,
+      _CurrUserId: CurrUserId,
+    });
+  }
+
+  async DeleteTicket(TicketNo: string, CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_DeleteTicket`, {
+      _TicketNo: TicketNo,
+      _CurrUserId: CurrUserId,
+    });
+  }
+
+  // Blank AssignTo unassigns. Admins assign anyone; agents only take or release their own.
+  async AssignTicket(TicketNo: string, AssignTo: string, CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_AssignTicket`, {
+      _TicketNo: TicketNo,
+      _AssignTo: AssignTo,
+      _CurrUserId: CurrUserId,
+    });
+  }
+
+  // Agents and admins a ticket can be assigned to
+  async GetAgents(CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_GetAgents`, {
+      _CurrUserId: CurrUserId,
+    });
+  }
+
+  // Month is "YYYY-MM"; blank covers every ticket
+  async GetDashboard(CurrUserId: string, Month: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_GetDashboard`, {
+      _CurrUserId: CurrUserId,
+      _Month: Month,
+    });
+  }
+
+  // ── Comments ───────────────────────────────────────────────────────────────
+  async GetComments(TicketNo: string, CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_GetComments`, {
+      _TicketNo: TicketNo,
+      _CurrUserId: CurrUserId,
+    });
+  }
+
+  async CreateComment(
+    TicketNo: string,
+    CommentText: string,
+    CurrUserId: string,
+    ParentEntryNo: number = 0,
+    // Empty strings when there is no file. Base64Content has no "data:...;base64," prefix.
+    FileName: string = "",
+    Base64Content: string = "",
+  ) {
+    return bcClient.post<BCValue>(`${SERVICE}_CreateComment`, {
+      _TicketNo: TicketNo,
+      _CommentText: CommentText,
+      _CurrUserId: CurrUserId,
+      _ParentEntryNo: ParentEntryNo,
+      _FileName: FileName ?? "",
+      _Base64Content: Base64Content ?? "",
+    });
+  }
+
+  // ── Attachments ────────────────────────────────────────────────────────────
+  async GetTicketAttachments(TicketNo: string, CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_GetTicketAttachments`, {
+      _TicketNo: TicketNo,
+      _CurrUserId: CurrUserId,
+    });
+  }
+
+  async GetTicketAttachment(TicketNo: string, AttachmentId: number, CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_GetTicketAttachment`, {
+      _TicketNo: TicketNo,
+      _AttachmentId: AttachmentId,
+      _CurrUserId: CurrUserId,
+    });
+  }
+
+  async UploadTicketAttachment(
+    TicketNo: string,
+    CurrUserId: string,
+    FileName: string,
+    Base64Content: string,
+  ) {
+    return bcClient.post<BCValue>(`${SERVICE}_UploadTicketAttachment`, {
+      _TicketNo: TicketNo,
+      _CurrUserId: CurrUserId,
+      _FileName: FileName,
+      _Base64Content: Base64Content,
+    });
+  }
+}
+
+export const ticketingService = new TicketingService();

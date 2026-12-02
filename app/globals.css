@@ -1,26 +1,86 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* The theme is set on <html data-theme="dark|light"> (see the init script in layout.tsx) */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Same palette as the Cloud Requisition Management site: navy surfaces, gold accent */
+:root, [data-theme="dark"] {
+  --bg: #121a26; --bg-soft: #19232f; --bg-hover: #212d3c; --fg: #eef1f5; --muted: #9aa8ba;
+  --border: #2d3c50; --accent: #e2c06a; --accent-bg: rgba(226,192,106,.12);
+  --gold: #e2c06a; --btn-bg: #e2c06a; --btn-fg: #1a2433;
+  --card-bg: #19232f; --card-shadow: none;
+  --nav-bg: #0e1520; --nav-fg: #eef1f5; --nav-muted: #9aa8ba; --nav-hover: rgba(255,255,255,.06);
+  --nav-active: rgba(226,192,106,.12); --nav-border: #2d3c50; --nav-edge: #2d3c50;
+  --hero-from: #1d2938; --hero-to: #121a26; --hero-fg: #fff; --hero-muted: #b4c0cf;
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg: #f4f6f9; --bg-soft: #ffffff; --bg-hover: #edf1f5; --fg: #1d2a3a; --muted: #5b6878;
+  --border: #e1e6ec; --accent: #2d3c50; --accent-bg: rgba(45,60,80,.07);
+  --gold: #c9a22e; --btn-bg: #2d3c50; --btn-fg: #ffffff;
+  --card-bg: #ffffff; --card-shadow: 0 1px 2px rgba(45,60,80,.06), 0 4px 14px rgba(45,60,80,.05);
+  --nav-bg: #2d3c50; --nav-fg: #ffffff; --nav-muted: rgba(255,255,255,.75); --nav-hover: rgba(255,255,255,.1);
+  --nav-active: rgba(255,255,255,.14); --nav-border: rgba(255,255,255,.2); --nav-edge: #c9a22e;
+  --hero-from: #34465d; --hero-to: #1f2b3b; --hero-fg: #fff; --hero-muted: rgba(255,255,255,.78);
+  color-scheme: light;
 }
 
+/* Tailwind utilities for the tokens: bg-card, text-muted, border-line, text-accent, bg-gold ... */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-bg: var(--bg);
+  --color-soft: var(--bg-soft);
+  --color-hover: var(--bg-hover);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-line: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-bg);
+  --color-gold: var(--gold);
+  --color-btn: var(--btn-bg);
+  --color-btn-fg: var(--btn-fg);
+  --color-card: var(--card-bg);
+  --color-nav: var(--nav-bg);
+  --color-nav-fg: var(--nav-fg);
+  --color-nav-muted: var(--nav-muted);
+  --color-nav-line: var(--nav-border);
+  --shadow-card: var(--card-shadow);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+* { box-sizing: border-box; }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  -webkit-font-smoothing: antialiased;
+  font-family: var(--font-geist-sans), -apple-system, "Segoe UI", Inter, system-ui, sans-serif;
 }
+
+/* Page titles get the gold underline bar used across the Cloudsteps sites */
+.page-title { font-size: 1.5rem; line-height: 1.2; font-weight: 600; letter-spacing: -.03em; }
+.page-title::after { content: ""; display: block; width: 48px; height: 4px; margin-top: 10px; background: var(--gold); border-radius: 4px; }
+
+/* Section headings with the gold marker */
+.group-title { padding-left: 12px; border-left: 4px solid var(--gold); font-size: 1rem; font-weight: 600; letter-spacing: -.01em; line-height: 1.2; }
+
+/* Cards that light up with a gold top edge on hover */
+.lift { border-top: 3px solid transparent; transition: border-color .15s, transform .15s; }
+.lift:hover { border-top-color: var(--gold); transform: translateY(-2px); }
+
+/* Sidebar: navy, with a gold edge in light mode */
+.nav-shell { background: var(--nav-bg); color: var(--nav-fg); border-right: 1px solid var(--nav-border); }
+@media (min-width: 768px) { [data-theme="light"] .nav-shell { border-right: 3px solid var(--nav-edge); } }
+@media (max-width: 767px) { [data-theme="light"] .nav-shell { border-bottom: 3px solid var(--nav-edge); } }
+.nav-link { display: flex; align-items: center; gap: .625rem; white-space: nowrap; padding: .5rem .75rem; border-radius: .5rem; font-size: .875rem; font-weight: 500; color: var(--nav-muted); transition: background .15s, color .15s; }
+.nav-link:hover { background: var(--nav-hover); color: var(--nav-fg); }
+.nav-link.active { background: var(--nav-active); color: var(--nav-fg); box-shadow: inset 3px 0 0 var(--gold); }
+
+/* Hero panel on the login page */
+.hero { color: var(--hero-fg); position: relative; overflow: hidden;
+  background: radial-gradient(500px 260px at 90% 0%, rgba(226,192,106,.22), transparent 70%), linear-gradient(135deg, var(--hero-from), var(--hero-to)); }
+.hero::after { content: ""; position: absolute; left: 2rem; bottom: 0; width: 96px; height: 4px; background: var(--gold); border-radius: 4px 4px 0 0; }
+
+/* Scrollbars follow the theme */
+* { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
