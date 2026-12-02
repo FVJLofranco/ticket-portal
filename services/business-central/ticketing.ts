@@ -78,6 +78,14 @@ class TicketingService {
     });
   }
 
+  // Changes whenever the ticket, its chat or its files change. Cheap enough to poll every few seconds.
+  async GetTicketVersion(TicketNo: string, CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_GetTicketVersion`, {
+      _TicketNo: TicketNo,
+      _CurrUserId: CurrUserId,
+    });
+  }
+
   // Blank AssignTo unassigns. Admins assign anyone; agents only take or release their own.
   async AssignTicket(TicketNo: string, AssignTo: string, CurrUserId: string) {
     return bcClient.post<BCValue>(`${SERVICE}_AssignTicket`, {

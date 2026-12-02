@@ -8,6 +8,7 @@ import { api, apiError } from "@/lib/api";
 import { downloadBase64, fileToBase64, formatDateTime, MAX_ATTACHMENT_BYTES } from "@/lib/files";
 import { StatusBadge } from "@/components/badges";
 import { usePortalUser } from "@/components/portal-shell";
+import { usePolling } from "@/lib/use-polling";
 import type { Agent, Ticket, TicketAttachment, TicketComment, TicketOptions } from "@/types/ticketing";
 
 const EMPTY: Ticket = {
@@ -50,6 +51,7 @@ export default function TicketPage() {
   const [comments, setComments] = useState<TicketComment[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingField, setSavingField] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -58,13 +60,59 @@ export default function TicketPage() {
     setAttachments(res.data?.Attachments ?? []);
   }, []);
 
-  const applyTicket = (data: { Ticket: Ticket; CanEditStatus?: boolean; CanAssign?: boolean; CanClaim?: boolean; IsAssignedToMe?: boolean }) => {
-    setTicket(data.Ticket);
+  const loadComments = useCallback(async (no: string) => {
+    const res = await api.post("/get-comments", { TicketNo: no });
+    setComments(Array.isArray(res.data) ? res.data : []);
+  }, []);
+
+  // What the form looked like when it was last loaded or saved, to tell whether someone is mid-edit
+  const [baseline, setBaseline] = useState<{ Title: string; Description: string } | null>(null);
+  const baselineRef = useRef<{ Title: string; Description: string } | null>(null);
+  const ticketRef = useRef<Ticket>(EMPTY);
+  const versionRef = useRef<string | null>(null);
+  useEffect(() => {
+    ticketRef.current = ticket;
+    baselineRef.current = baseline;
+  });
+
+  const applyTicket = (
+    data: { Ticket: Ticket; CanEditStatus?: boolean; CanAssign?: boolean; CanClaim?: boolean; IsAssignedToMe?: boolean },
+    keepEdits = false,
+  ) => {
+    if (keepEdits) {
+      // A live refresh must not wipe the title or description someone is typing
+      setTicket((prev) => ({ ...data.Ticket, Title: prev.Title, Description: prev.Description }));
+    } else {
+      setTicket(data.Ticket);
+      setBaseline({ Title: data.Ticket.Title, Description: data.Ticket.Description });
+    }
     setCanEditStatus(Boolean(data.CanEditStatus));
     setCanAssign(Boolean(data.CanAssign));
     setCanClaim(Boolean(data.CanClaim));
     setAssignedToMe(Boolean(data.IsAssignedToMe));
   };
+
+  // Live updates: ask BC for the ticket's version every few seconds and reload only when it changed
+  const refresh = async () => {
+    const res = await api.post("/get-ticket", { TicketNo: ticketNo });
+    const base = baselineRef.current;
+    const now = ticketRef.current;
+    const editing = !!base && (base.Title !== now.Title || base.Description !== now.Description);
+    applyTicket(res.data, editing);
+    await Promise.all([loadAttachments(ticketNo), loadComments(ticketNo)]);
+  };
+
+  usePolling(
+    async () => {
+      const res = await api.post("/get-ticket-version", { TicketNo: ticketNo });
+      const version: string | null = res.data?.Version ?? null;
+      if (version === versionRef.current) return;
+      versionRef.current = version;
+      await refresh();
+    },
+    4000,
+    !isNew && !loading && Boolean(ticket.TicketNo),
+  );
 
   const assign = async (to: string) => {
     try {
@@ -83,11 +131,6 @@ export default function TicketPage() {
     }
   };
 
-  const loadComments = useCallback(async (no: string) => {
-    const res = await api.post("/get-comments", { TicketNo: no });
-    setComments(Array.isArray(res.data) ? res.data : []);
-  }, []);
-
   useEffect(() => {
     (async () => {
       try {
@@ -98,6 +141,8 @@ export default function TicketPage() {
           setCanEditStatus(false);
           return;
         }
+        const version = await api.post("/get-ticket-version", { TicketNo: ticketNo });
+        versionRef.current = version.data?.Version ?? null;
         const res = await api.post("/get-ticket", { TicketNo: ticketNo });
         applyTicket(res.data);
         if (res.data.CanAssign) {
@@ -114,6 +159,62 @@ export default function TicketPage() {
   }, [isNew, ticketNo, loadAttachments, loadComments]);
 
   const set = (field: keyof Ticket, value: string) => setTicket((t) => ({ ...t, [field]: value }));
+
+  // Status, priority and category save as soon as they are picked (a new ticket waits for "Create ticket")
+  const saveField = async (field: "TicketStatus" | "Priority" | "Category", value: string) => {
+    const previous = ticket[field];
+    set(field, value);
+    if (isNew) return;
+    try {
+      setSavingField(field);
+      setError(null);
+      setNotice(null);
+      // Blank values are left unchanged by BC, so only the picked field is sent
+      await api.post("/upsert-ticket", {
+        TicketNo: ticket.TicketNo,
+        Status: field === "TicketStatus" ? value : "",
+        Priority: field === "Priority" ? value : "",
+        Category: field === "Category" ? value : "",
+      });
+      const fresh = await api.post("/get-ticket", { TicketNo: ticket.TicketNo });
+      const base = baseline;
+      applyTicket(fresh.data, !!base && (base.Title !== ticket.Title || base.Description !== ticket.Description));
+      setNotice("Saved.");
+    } catch (err) {
+      set(field, previous);
+      setError(apiError(err, "Failed to save the change."));
+    } finally {
+      setSavingField(null);
+    }
+  };
+
+  const textDirty = !!baseline && (baseline.Title !== ticket.Title || baseline.Description !== ticket.Description);
+
+  // Title and description save when the field loses focus (only if something changed)
+  const saveText = async () => {
+    if (isNew || !canEdit || !textDirty || savingField) return;
+    if (!ticket.Title.trim()) {
+      setError("Title is required.");
+      return;
+    }
+    try {
+      setSavingField("Text");
+      setError(null);
+      setNotice(null);
+      await api.post("/upsert-ticket", {
+        TicketNo: ticket.TicketNo,
+        Title: ticket.Title,
+        Description: ticket.Description,
+      });
+      const fresh = await api.post("/get-ticket", { TicketNo: ticket.TicketNo });
+      applyTicket(fresh.data);
+      setNotice("Saved.");
+    } catch (err) {
+      setError(apiError(err, "Failed to save the change."));
+    } finally {
+      setSavingField(null);
+    }
+  };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -244,11 +345,11 @@ export default function TicketPage() {
           <section className="space-y-3 rounded-xl border border-line bg-card p-4 shadow-card">
             <label className="block space-y-1">
               <span className={label}>Title</span>
-              <input form="ticket-form" disabled={!canEdit} value={ticket.Title} maxLength={100} onChange={(e) => set("Title", e.target.value)} className={inputClass} />
+              <input form="ticket-form" disabled={!canEdit} onBlur={saveText} value={ticket.Title} maxLength={100} onChange={(e) => set("Title", e.target.value)} className={inputClass} />
             </label>
             <label className="block space-y-1">
               <span className={label}>Description</span>
-              <textarea form="ticket-form" disabled={!canEdit} value={ticket.Description} maxLength={2048} rows={4} onChange={(e) => set("Description", e.target.value)} className={`${inputClass} max-h-48 resize-y`} />
+              <textarea form="ticket-form" disabled={!canEdit} onBlur={saveText} value={ticket.Description} maxLength={2048} rows={4} onChange={(e) => set("Description", e.target.value)} className={`${inputClass} max-h-48 resize-y`} />
             </label>
           </section>
 
@@ -258,32 +359,32 @@ export default function TicketPage() {
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="block space-y-1">
                 <span className={label}>Status</span>
-                <select form="ticket-form" value={ticket.TicketStatus} disabled={readOnlyStatus} onChange={(e) => set("TicketStatus", e.target.value)} className={inputClass}>
+                <select value={ticket.TicketStatus} disabled={readOnlyStatus || savingField === "TicketStatus"} onChange={(e) => saveField("TicketStatus", e.target.value)} className={inputClass}>
                   {(options.TicketStatuses.includes(ticket.TicketStatus) ? options.TicketStatuses : [ticket.TicketStatus, ...options.TicketStatuses]).map((o) => <option key={o}>{o}</option>)}
                 </select>
               </label>
               <label className="block space-y-1">
                 <span className={label}>Priority</span>
-                <select form="ticket-form" disabled={!canEdit} value={ticket.Priority} onChange={(e) => set("Priority", e.target.value)} className={inputClass}>
+                <select disabled={!canEdit || savingField === "Priority"} value={ticket.Priority} onChange={(e) => saveField("Priority", e.target.value)} className={inputClass}>
                   {options.Priorities.map((o) => <option key={o}>{o}</option>)}
                 </select>
               </label>
               <label className="block space-y-1">
                 <span className={label}>Category</span>
-                <select form="ticket-form" disabled={!canEdit} value={ticket.Category} onChange={(e) => set("Category", e.target.value)} className={inputClass}>
+                <select disabled={!canEdit || savingField === "Category"} value={ticket.Category} onChange={(e) => saveField("Category", e.target.value)} className={inputClass}>
                   {options.Categories.map((o) => <option key={o}>{o}</option>)}
                 </select>
               </label>
             </div>
 
-            {canEdit ? (
+            {isNew ? (
               <button type="submit" form="ticket-form" disabled={saving} className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg bg-btn px-4 py-2 text-sm font-semibold text-btn-fg hover:opacity-90 disabled:opacity-60 sm:w-auto">
-                <Save className="h-4 w-4" /> {saving ? "Saving…" : isNew ? "Create ticket" : "Save changes"}
+                <Save className="h-4 w-4" /> {saving ? "Saving…" : "Create ticket"}
               </button>
+            ) : canEdit ? (
+              <p className="mt-2 text-xs text-muted">Changes are saved automatically.</p>
             ) : (
-              <p className="mt-3 text-xs text-muted">
-                The ticket can no longer be edited. Use the chat to add more information.
-              </p>
+              <p className="mt-3 text-xs text-muted">The ticket can no longer be edited. Use the chat to add more information.</p>
             )}
 
             {!isNew && (
@@ -440,6 +541,9 @@ function Comments({
   const [lightbox, setLightbox] = useState<{ src: string; name: string; id: number } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const me = usePortalUser()?.UserName ?? "";
+  const nearBottom = useRef(true);
+  const [newBelow, setNewBelow] = useState(false);
 
   // Thumbnail of an image that is about to be sent
   const preview = useMemo(() => (file && isImageFile(file.name, file.type) ? URL.createObjectURL(file) : null), [file]);
@@ -459,9 +563,27 @@ function Comments({
   const visible = comments.filter((c) => (c["Comment Type"] ?? "Comment") === "Comment");
   const roots = visible.filter((c) => !c.ParentEntryNo);
 
+  const lastAuthor = visible[visible.length - 1]?.["User Id"];
+
+  // New messages scroll into view when the reader is at the bottom or wrote the message;
+  // otherwise they keep their place and get a "New messages" button
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [visible.length]);
+    const el = listRef.current;
+    if (!el) return;
+    if (nearBottom.current || lastAuthor === me) {
+      el.scrollTo({ top: el.scrollHeight });
+      setNewBelow(false);
+    } else {
+      setNewBelow(true);
+    }
+  }, [visible.length, lastAuthor, me]);
+
+  const onListScroll = () => {
+    const el = listRef.current;
+    if (!el) return;
+    nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    if (nearBottom.current) setNewBelow(false);
+  };
 
   const send = async (confirmed = false) => {
     if (!text.trim() && !file) return;
@@ -536,10 +658,16 @@ function Comments({
 
   return (
     <section className="flex h-[28rem] flex-col overflow-hidden rounded-xl lg:h-auto lg:min-h-48 lg:flex-1 border border-line bg-hover shadow-card">
-      <h2 className="shrink-0 border-b border-line bg-card px-4 py-2.5 text-sm font-medium">Chat ({visible.length})</h2>
+      <h2 className="flex shrink-0 items-center justify-between border-b border-line bg-card px-4 py-2.5 text-sm font-medium">
+        <span>Chat ({visible.length})</span>
+        <span className="flex items-center gap-1.5 text-xs font-normal text-muted" title="New messages appear automatically">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" /> Live
+        </span>
+      </h2>
 
       {/* The only scrollable area of the page */}
-      <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+      <div className="relative min-h-0 flex-1">
+      <div ref={listRef} onScroll={onListScroll} className="h-full space-y-2 overflow-y-auto p-3">
         {roots.length === 0 && <p className="py-6 text-center text-sm text-muted">No messages yet. Start the conversation.</p>}
         {roots.map((c) => (
           <div key={c.EntryNo} className="space-y-2">
@@ -547,6 +675,15 @@ function Comments({
             {visible.filter((r) => r.ParentEntryNo === c.EntryNo).map((r) => <Item key={r.EntryNo} c={r} reply />)}
           </div>
         ))}
+      </div>
+      {newBelow && (
+        <button
+          onClick={() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" })}
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-btn px-4 py-1.5 text-xs font-semibold text-btn-fg shadow-lg hover:opacity-90"
+        >
+          New messages ↓
+        </button>
+      )}
       </div>
 
       <div className="shrink-0 space-y-2 border-t border-line bg-card p-3">

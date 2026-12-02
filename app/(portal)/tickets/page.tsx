@@ -7,6 +7,7 @@ import { Paperclip, Plus, Search, Trash2, UserX } from "lucide-react";
 import { api, apiError } from "@/lib/api";
 import { PriorityBadge, StatusBadge } from "@/components/badges";
 import { isStaffRole, usePortalUser } from "@/components/portal-shell";
+import { usePolling } from "@/lib/use-polling";
 import { daysUntilDue, dueLabel, initials, isClosed, isDueSoon, timeAgo } from "@/lib/tickets";
 import type { Ticket } from "@/types/ticketing";
 
@@ -72,6 +73,12 @@ function TicketList() {
       setError(apiError(err, "Failed to delete the ticket."));
     }
   };
+
+  // New tickets, assignments and status changes show up without a reload
+  usePolling(async () => {
+    const res = await api.post("/get-ticket-list");
+    setTickets(res.data?.Tickets ?? []);
+  }, 30_000);
 
   const inQueue = (t: Ticket, q: Queue): boolean => {
     switch (q) {

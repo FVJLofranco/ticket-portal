@@ -9,6 +9,7 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@azure/web-pubsub": "^1.2.0",
     "axios": "^1.21.1",
     "jose": "^6.2.19",
     "lucide-react": "^1.85.0",

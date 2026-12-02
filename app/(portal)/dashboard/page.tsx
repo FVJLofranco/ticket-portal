@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { api, apiError } from "@/lib/api";
 import { isStaffRole, usePortalUser } from "@/components/portal-shell";
+import { usePolling } from "@/lib/use-polling";
 import type { CountItem, Dashboard } from "@/types/ticketing";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -47,6 +48,11 @@ export default function DashboardPage() {
   }, [month]);
 
   const months = useMemo(() => monthOptions(), []);
+
+  usePolling(async () => {
+    const res = await api.post("/get-dashboard", { Month: month });
+    setData(res.data);
+  }, 60_000);
 
   return (
     <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
