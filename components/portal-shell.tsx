@@ -17,7 +17,7 @@ const UserContext = createContext<PortalUser>(null);
 export const usePortalUser = () => useContext(UserContext);
 
 // Admins and agents work on tickets; users only raise and follow them
-export const isStaffRole = (role?: string | null) => role === "Admin" || role === "Agent";
+export const isStaffRole = (role?: string | null) => role === "Admin";
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },

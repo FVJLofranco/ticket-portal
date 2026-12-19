@@ -22,6 +22,8 @@ const PRIORITY_STRIPE: Record<string, string> = {
 };
 const PRIORITY_RANK: Record<string, number> = { Critical: 0, High: 1, Medium: 2, Low: 3 };
 
+const names = (t: Ticket): string[] => (t.Assignees ?? []).map((a) => a.UserName);
+
 export default function TicketListPage() {
   // useSearchParams needs a Suspense boundary
   return (
@@ -86,9 +88,9 @@ function TicketList() {
     switch (q) {
       case "open": return !isClosed(t);
       case "closed": return isClosed(t);
-      case "mine": return !isClosed(t) && t.AssignedTo === me;
-      case "others": return !isClosed(t) && t.AssignedTo !== "" && t.AssignedTo !== me;
-      case "unassigned": return !isClosed(t) && t.AssignedTo === "";
+      case "mine": return !isClosed(t) && names(t).includes(me);
+      case "others": return !isClosed(t) && names(t).length > 0 && !names(t).includes(me);
+      case "unassigned": return !isClosed(t) && names(t).length === 0;
       case "due-soon": return isDueSoon(t);
       case "overdue": return !isClosed(t) && daysUntilDue(t.DueDate) !== null && (daysUntilDue(t.DueDate) as number) < 0;
       case "due-today": return !isClosed(t) && daysUntilDue(t.DueDate) === 0;
@@ -113,7 +115,7 @@ function TicketList() {
     { key: "all", label: "All" },
   ];
 
-  const people = useMemo(() => [...new Set(tickets.map((t) => t.AssignedTo).filter(Boolean))].sort(), [tickets]);
+  const people = useMemo(() => [...new Set(tickets.flatMap((t) => names(t)))].sort(), [tickets]);
   const statuses = useMemo(() => [...new Set(tickets.map((t) => t.TicketStatus))], [tickets]);
 
   const filtered = useMemo(() => {
@@ -121,7 +123,7 @@ function TicketList() {
     const list = tickets
       .filter((t) => inQueue(t, queue))
       .filter((t) => !status || t.TicketStatus === status)
-      .filter((t) => !assignee || t.AssignedTo === assignee)
+      .filter((t) => !assignee || names(t).includes(assignee))
       .filter(
         (t) =>
           !q ||
@@ -254,8 +256,8 @@ function Row({ t, staff, unread, onDelete }: { t: Ticket; staff: boolean; unread
           <span className={dueTone}>{due.text}</span>
           <span className="hidden text-muted xl:inline">{timeAgo(t.UpdatedAt)}</span>
           {t.AssignedTo ? (
-            <span className="inline-flex items-center gap-1.5 text-fg" title={t.AssignedToDepartment}>
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent-soft text-[10px] font-semibold text-accent">{initials(t.AssignedTo)}</span>
+            <span className="inline-flex items-center gap-1.5 text-fg">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent-soft text-[10px] font-semibold text-accent">{initials(names(t)[0] ?? t.AssignedTo)}</span>
               {t.AssignedTo}
             </span>
           ) : (

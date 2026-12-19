@@ -20,7 +20,7 @@ export type Ticket = {
   CreatedByCompany: string;
   UpdatedAt?: string;
   AssignedTo: string;
-  AssignedToDepartment: string;
+  Assignees?: { UserName: string; Department: string }[];
   DueDate: string; // YYYY-MM-DD or empty
   IsOverdue: boolean;
   FirstResponseAt?: string;

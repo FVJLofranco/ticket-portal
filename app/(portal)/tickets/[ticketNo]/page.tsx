@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Download, Paperclip, Reply, Save, Send, Trash2, UserCheck, UserX, X } from "lucide-react";
+import { ArrowLeft, Download, Paperclip, Reply, Save, Send, Trash2, X } from "lucide-react";
 import { api, apiError } from "@/lib/api";
 import { downloadBase64, fileToBase64, formatDateTime, MAX_ATTACHMENT_BYTES } from "@/lib/files";
+import { AssigneePicker } from "@/components/assignee-picker";
 import { StatusBadge } from "@/components/badges";
 import { usePortalUser } from "@/components/portal-shell";
 import { usePolling } from "@/lib/use-polling";
@@ -22,7 +23,7 @@ const EMPTY: Ticket = {
   CreatedBy: "",
   CreatedByCompany: "",
   AssignedTo: "",
-  AssignedToDepartment: "",
+  Assignees: [],
   DueDate: "",
   IsOverdue: false,
   AttachmentCount: 0,
@@ -44,8 +45,6 @@ export default function TicketPage() {
   const [options, setOptions] = useState<TicketOptions>({ TicketStatuses: [], Priorities: [], Categories: [] });
   const [canEditStatus, setCanEditStatus] = useState(false);
   const [canAssign, setCanAssign] = useState(false);
-  const [canClaim, setCanClaim] = useState(false);
-  const [assignedToMe, setAssignedToMe] = useState(false);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [assigning, setAssigning] = useState(false);
   const [attachments, setAttachments] = useState<TicketAttachment[]>([]);
@@ -89,8 +88,6 @@ export default function TicketPage() {
     }
     setCanEditStatus(Boolean(data.CanEditStatus));
     setCanAssign(Boolean(data.CanAssign));
-    setCanClaim(Boolean(data.CanClaim));
-    setAssignedToMe(Boolean(data.IsAssignedToMe));
   };
 
   // Live updates: ask BC for the ticket's version every few seconds and reload only when it changed
@@ -129,7 +126,8 @@ export default function TicketPage() {
     !isNew && !loading && Boolean(ticket.TicketNo),
   );
 
-  const assign = async (to: string) => {
+  const assign = async (names: string[]) => {
+    const to = names.join(",");
     try {
       setAssigning(true);
       setError(null);
@@ -138,7 +136,7 @@ export default function TicketPage() {
       // Picking a ticket up can also move it from New to Open, so load it again
       const res = await api.post("/get-ticket", { TicketNo: ticket.TicketNo });
       applyTicket(res.data);
-      setNotice(to ? `Assigned to ${to}.` : "Ticket unassigned.");
+      setNotice(names.length ? `Assigned to ${names.join(", ")}.` : "Ticket unassigned.");
     } catch (err) {
       setError(apiError(err, "Failed to assign the ticket."));
     } finally {
@@ -314,13 +312,13 @@ export default function TicketPage() {
   }
 
   const readOnlyStatus = !canEditStatus;
-  const isStaff = user?.Role === "Admin" || user?.Role === "Agent";
+  const isStaff = user?.Role === "Admin";
   // A requester can only fill in the ticket once; after that they chat
   const canEdit = isNew || isStaff;
   // Someone who neither created the ticket nor is assigned to it gets a heads-up before chatting
   const me = user?.UserName ?? "";
   const outsiderNote =
-    !isNew && me && ticket.CreatedBy !== me && ticket.AssignedTo !== me
+    !isNew && me && ticket.CreatedBy !== me && !(ticket.Assignees ?? []).some((a) => a.UserName === me)
       ? `This ticket was created by ${ticket.CreatedBy || "another user"} and ${
           ticket.AssignedTo ? `is assigned to ${ticket.AssignedTo}` : "is not assigned to anyone yet"
         }. You are neither of them, and your messages will be visible to everyone on the ticket. Do you still want to chat?`
@@ -408,29 +406,22 @@ export default function TicketPage() {
                   <dt className={label}>Assigned to</dt>
                   <dd className="mt-1">
                     {canAssign ? (
-                      <select value={ticket.AssignedTo} disabled={assigning} onChange={(e) => assign(e.target.value)} className={inputClass}>
-                        <option value="">Unassigned</option>
-                        {agents.map((a) => (
-                          <option key={a.UserName} value={a.UserName}>
-                            {a.UserName}{a.Department ? ` - ${a.Department}` : ""}
-                          </option>
-                        ))}
-                      </select>
+                      <AssigneePicker
+                        people={agents}
+                        selected={(ticket.Assignees ?? []).map((a) => a.UserName)}
+                        disabled={assigning}
+                        onSave={assign}
+                      />
                     ) : (
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className={ticket.AssignedTo ? "font-medium" : "font-semibold text-red-600"}>
-                          {ticket.AssignedTo || (isStaff ? "UNASSIGNED" : "Not assigned yet")}
-                        </span>
-                        {ticket.AssignedToDepartment && <span className="text-xs text-muted">{ticket.AssignedToDepartment}</span>}
-                        {canClaim && (
-                          <button type="button" onClick={() => assign(user?.UserName ?? "")} disabled={assigning} className="flex items-center gap-1 rounded-lg bg-btn px-2.5 py-1 text-xs font-semibold text-btn-fg hover:opacity-90 disabled:opacity-60">
-                            <UserCheck className="h-3.5 w-3.5" /> Take ticket
-                          </button>
-                        )}
-                        {assignedToMe && (
-                          <button type="button" onClick={() => assign("")} disabled={assigning} className="flex items-center gap-1 rounded-lg border border-line px-2.5 py-1 text-xs hover:bg-hover disabled:opacity-60">
-                            <UserX className="h-3.5 w-3.5" /> Release
-                          </button>
+                        {(ticket.Assignees ?? []).length === 0 ? (
+                          <span className="font-semibold text-red-600">{isStaff ? "UNASSIGNED" : "Not assigned yet"}</span>
+                        ) : (
+                          (ticket.Assignees ?? []).map((a) => (
+                            <span key={a.UserName} className="rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium" title={a.Department}>
+                              {a.UserName}
+                            </span>
+                          ))
                         )}
                       </div>
                     )}
