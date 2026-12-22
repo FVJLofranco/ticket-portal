@@ -311,6 +311,8 @@ export default function TicketPage() {
     );
   }
 
+  const describe = (name: string) => options.CategoryDetails?.find((c) => c.Name === name)?.Description ?? "";
+
   const readOnlyStatus = !canEditStatus;
   const isStaff = user?.Role === "Admin";
   // A requester can only fill in the ticket once; after that they chat
@@ -383,10 +385,11 @@ export default function TicketPage() {
                 </select>
               </label>
               <label className="block space-y-1">
-                <span className={label}>Category</span>
+                <span className={label}>Classification</span>
                 <select disabled={!canEdit || savingField === "Category"} value={ticket.Category} onChange={(e) => saveField("Category", e.target.value)} className={inputClass}>
-                  {options.Categories.map((o) => <option key={o}>{o}</option>)}
+                  {options.Categories.map((o) => <option key={o} title={describe(o)}>{o}</option>)}
                 </select>
+                {describe(ticket.Category) && <p className="text-xs text-muted">{describe(ticket.Category)}</p>}
               </label>
             </div>
 

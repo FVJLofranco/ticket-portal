@@ -33,6 +33,7 @@ export type TicketOptions = {
   TicketStatuses: string[];
   Priorities: string[];
   Categories: string[];
+  CategoryDetails?: { Name: string; Description: string }[];
 };
 
 export type TicketAttachment = {
