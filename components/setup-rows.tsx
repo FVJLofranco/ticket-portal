@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Mail, Plus, Save, Trash2 } from "lucide-react";
 import { api, apiError } from "@/lib/api";
 
+export type Row = Record<string, string | number | boolean>;
+
 export type Column = {
   key: string;
   label: string;
@@ -15,8 +17,6 @@ export type Column = {
   width?: string;
 };
 
-type Row = Record<string, string | number | boolean>;
-
 type Props = {
   kind: "User" | "Admin" | "Voucher";
   columns: Column[];
@@ -25,6 +25,8 @@ type Props = {
   emptyRow: Row;
   addLabel: string;
   canShareLink?: boolean;
+  // Returns a reason (e.g. "Expired") for rows that are shown in red, or null for a normal row
+  flag?: (row: Row) => string | null;
   onChanged: () => void; // reload the setup
   onNotice: (message: string) => void;
   onError: (message: string) => void;
@@ -35,9 +37,10 @@ const cell =
 
 // Rows of a setup table that are edited in place: change a cell, press Save on the row.
 // The parent gives a new `key` after a reload so the drafts start again from what BC holds.
-export function SetupRows({ kind, columns, rows, keyField, emptyRow, addLabel, canShareLink, onChanged, onNotice, onError }: Props) {
+export function SetupRows({ kind, columns, rows, keyField, emptyRow, addLabel, canShareLink, flag, onChanged, onNotice, onError }: Props) {
   const [drafts, setDrafts] = useState<Row[]>(() => rows.map((r) => ({ ...r, _new: false, _dirty: false, _original: String(r[keyField] ?? "") })));
   const [busy, setBusy] = useState<number | null>(null);
+  const [sharingAll, setSharingAll] = useState(false);
 
   const change = (index: number, key: string, value: string | number | boolean) =>
     setDrafts((d) => d.map((r, i) => (i === index ? { ...r, [key]: value, _dirty: true } : r)));
@@ -92,6 +95,20 @@ export function SetupRows({ kind, columns, rows, keyField, emptyRow, addLabel, c
     }
   };
 
+  const shareAll = async () => {
+    const label = kind === "Admin" ? "admins" : "users";
+    if (!window.confirm(`Email the portal link to all active ${label}?`)) return;
+    try {
+      setSharingAll(true);
+      const res = await api.post("/settings/action", { Action: "SharePortalLink", Key: `${kind}:*` });
+      onNotice(res.data?.Message ?? "The portal link was sent.");
+    } catch (err) {
+      onError(apiError(err, "Failed to send the portal link."));
+    } finally {
+      setSharingAll(false);
+    }
+  };
+
   return (
     <div>
       <div className="overflow-x-auto">
@@ -107,8 +124,11 @@ export function SetupRows({ kind, columns, rows, keyField, emptyRow, addLabel, c
             </tr>
           </thead>
           <tbody>
-            {drafts.map((row, i) => (
-              <tr key={i} className="align-middle">
+            {drafts.map((row, i) => {
+              const flagged = flag?.(row) ?? null;
+              const expired = flagged !== null;
+              return (
+              <tr key={i} className={`align-middle ${expired ? "bg-red-500/10" : ""}`} title={flagged ?? undefined}>
                 {columns.map((c) => {
                   const locked = c.readOnly || (c.lockWhenSaved && !row._new);
                   const value = row[c.key];
@@ -130,7 +150,7 @@ export function SetupRows({ kind, columns, rows, keyField, emptyRow, addLabel, c
                           value={String(value ?? "")}
                           disabled={locked}
                           onChange={(e) => change(i, c.key, c.type === "number" ? Number(e.target.value) : e.target.value)}
-                          className={cell}
+                          className={`${cell} ${expired ? "!border-red-500/60 !text-red-500" : ""}`}
                         />
                       )}
                     </td>
@@ -168,7 +188,8 @@ export function SetupRows({ kind, columns, rows, keyField, emptyRow, addLabel, c
                   </button>
                 </td>
               </tr>
-            ))}
+              );
+            })}
             {drafts.length === 0 && (
               <tr>
                 <td colSpan={columns.length + 1} className="py-3 text-center text-muted">
@@ -179,9 +200,22 @@ export function SetupRows({ kind, columns, rows, keyField, emptyRow, addLabel, c
           </tbody>
         </table>
       </div>
-      <button type="button" onClick={add} className="mt-3 flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-hover">
-        <Plus className="h-4 w-4" /> {addLabel}
-      </button>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" onClick={add} className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-hover">
+          <Plus className="h-4 w-4" /> {addLabel}
+        </button>
+        {canShareLink && (
+          <button
+            type="button"
+            onClick={shareAll}
+            disabled={sharingAll}
+            title="Sends the portal link to every active person in this list"
+            className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-hover disabled:opacity-60"
+          >
+            <Mail className="h-4 w-4" /> {sharingAll ? "Sending…" : `Email portal link to all ${kind === "Admin" ? "admins" : "users"}`}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

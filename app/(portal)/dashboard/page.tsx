@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useToastSync } from "@/components/toast";
+import { PAGE, PAGE_HEADER, SCROLL_PAGE } from "@/lib/layout";
 import Link from "next/link";
 import { api, apiError } from "@/lib/api";
 import { isStaffRole, usePortalUser } from "@/components/portal-shell";
@@ -57,8 +58,9 @@ export default function DashboardPage() {
   }, 60_000);
 
   return (
-    <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className={SCROLL_PAGE}>
+    <div className={PAGE}>
+      <div className={PAGE_HEADER}>
         <div>
           <h1 className="page-title">Dashboard</h1>
           <p className="text-sm text-muted">
@@ -125,6 +127,7 @@ export default function DashboardPage() {
           )}
         </>
       )}
+    </div>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useToastSync } from "@/components/toast";
+import { PAGE, PAGE_HEADER } from "@/lib/layout";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Paperclip, Plus, Search, Trash2, UserX } from "lucide-react";
@@ -146,8 +147,8 @@ function TicketList() {
   const select = "rounded-lg border border-line bg-bg px-3 py-2 text-sm outline-none focus:border-gold";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 p-4 sm:p-6">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+    <div className={`${PAGE} min-h-0 flex-1`}>
+      <div className={PAGE_HEADER}>
         <div>
           <h1 className="page-title">Tickets</h1>
           <p className="text-sm text-muted">{filtered.length} of {tickets.length} shown</p>

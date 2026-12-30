@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToastSync } from "@/components/toast";
+import { PAGE } from "@/lib/layout";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Download, Paperclip, Reply, Save, Send, Trash2, X } from "lucide-react";
@@ -403,7 +404,7 @@ export default function TicketPage() {
   return (
     // Two columns: the conversation on the left, the ticket details on the right.
     // On wide screens the page itself never scrolls; only the chat list does.
-    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 p-4 sm:p-6 lg:min-h-0">
+    <div className={`${PAGE} flex-1 lg:min-h-0`}>
       <div className="flex shrink-0 flex-wrap items-center gap-3">
         <Link href={listUrl} className="flex items-center gap-1 text-sm text-muted hover:text-fg">
           <ArrowLeft className="h-4 w-4" /> Tickets
@@ -426,7 +427,7 @@ export default function TicketPage() {
 
       <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,28rem)]">
         {/* ── Left: the ticket itself ──────────────────────────────────────── */}
-        <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
+        <div className="flex min-w-0 flex-col gap-4 lg:min-h-0 lg:overflow-y-auto">
           <section className="space-y-3 rounded-xl border border-line bg-card p-4 shadow-card">
             <label className="block space-y-1">
               <span className={label}>Title</span>

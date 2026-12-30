@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useToastSync } from "@/components/toast";
+import { PAGE, PAGE_HEADER, SCROLL_PAGE } from "@/lib/layout";
 import { Save } from "lucide-react";
 import { api, apiError } from "@/lib/api";
 import { usePortalUser } from "@/components/portal-shell";
@@ -36,6 +37,18 @@ const ADMIN_COLUMNS: Column[] = [
   { key: "Email", label: "Email", type: "email" },
   { key: "Active", label: "Active", type: "bool", width: "64px" },
 ];
+
+// A voucher is good through its expiry date; the day after, it no longer counts
+function voucherFlag(row: Record<string, string | number | boolean>) {
+  const expiry = String(row.ExpiryDate ?? "");
+  if (!expiry || expiry.startsWith("0001")) return null;
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  return expiry.slice(0, 10) < today ? "Expired" : null;
+}
+
+// Admins and users who are switched off cannot sign in
+const inactiveFlag = (row: Record<string, string | number | boolean>) => (row.Active === false ? "Inactive" : null);
 
 const VOUCHER_COLUMNS: Column[] = [
   { key: "VoucherNo", label: "Voucher no.", type: "text", width: "130px" },
@@ -116,6 +129,21 @@ export default function TicketingSetupPage() {
     }
   };
 
+  // The budget switch saves on its own. It does not reload, so unsaved voucher edits stay as they are.
+  const toggleEnforceBudget = async (on: boolean) => {
+    const previous = Boolean(form.EnforceTicketBudget);
+    set("EnforceTicketBudget", on);
+    try {
+      setError(null);
+      setNotice(null);
+      await api.put("/settings", { EnforceTicketBudget: on });
+      setNotice(on ? "Ticket budget is enforced." : "Ticket budget is not enforced.");
+    } catch (err) {
+      set("EnforceTicketBudget", previous);
+      setError(apiError(err, "Failed to save."));
+    }
+  };
+
   const createContainer = async () => {
     try {
       setCreatingContainer(true);
@@ -135,9 +163,11 @@ export default function TicketingSetupPage() {
 
   if (user && !isAdmin) {
     return (
-      <div className="flex-1 overflow-y-auto p-6">
-        <h1 className="page-title">Ticketing setup</h1>
-        <p className="mt-3 text-sm text-muted">Only admins can open the ticketing setup.</p>
+      <div className={SCROLL_PAGE}>
+        <div className={PAGE}>
+          <h1 className="page-title">Ticketing setup</h1>
+          <p className="text-sm text-muted">Only admins can open the ticketing setup.</p>
+        </div>
       </div>
     );
   }
@@ -215,9 +245,14 @@ export default function TicketingSetupPage() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto">
-    <div className="mx-auto max-w-5xl space-y-4 p-4 pb-16 md:p-6 md:pb-16">
-      <h1 className="page-title">Ticketing setup</h1>
+    <div className={SCROLL_PAGE}>
+    <div className={PAGE}>
+      <div className={PAGE_HEADER}>
+        <div>
+          <h1 className="page-title">Ticketing setup</h1>
+          <p className="text-sm text-muted">Settings for the ticketing system, admins only</p>
+        </div>
+      </div>
 
 
       {!data ? (
@@ -248,6 +283,7 @@ export default function TicketingSetupPage() {
               keyField="UserName"
               emptyRow={{ UserName: "", Email: "", Active: true }}
               addLabel="Add admin"
+              flag={inactiveFlag}
               canShareLink
               {...rowProps}
             />
@@ -263,6 +299,7 @@ export default function TicketingSetupPage() {
               keyField="UserName"
               emptyRow={{ UserName: "", Email: "", UserType: "Employee", CompanyName: "", Active: true }}
               addLabel="Add user"
+              flag={inactiveFlag}
               canShareLink
               {...rowProps}
             />
@@ -274,8 +311,12 @@ export default function TicketingSetupPage() {
           {section(
             "budget",
             "Ticket budget",
-            [{ key: "EnforceTicketBudget", label: "Enforce ticket budget (no new tickets when no hours are left)", type: "bool" }],
+            [],
             <>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={Boolean(form.EnforceTicketBudget)} onChange={(e) => toggleEnforceBudget(e.target.checked)} />
+                Enforce ticket budget (no new tickets when no hours are left)
+              </label>
               <p className="mt-3 text-sm">
                 Available hours:{" "}
                 <span className={`font-semibold ${data.AvailableHours > 0 ? "text-emerald-600" : "text-red-600"}`}>{data.AvailableHours}</span>
@@ -289,12 +330,14 @@ export default function TicketingSetupPage() {
                 keyField="EntryNo"
                 emptyRow={{ EntryNo: 0, VoucherNo: "", Description: "", Hours: 0, HoursUsed: 0, RemainingHours: 0, StartingDate: "", ExpiryDate: "" }}
                 addLabel="Add voucher"
+                flag={voucherFlag}
                 {...rowProps}
               />
               <p className="mt-2 text-xs text-muted">
                 Hours rendered on billable tickets are taken from the vouchers that were valid the day the ticket was resolved, the ones that expire first first.
               </p>
             </>,
+            true,
           )}
 
           {section(
