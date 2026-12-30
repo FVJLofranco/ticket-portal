@@ -38,6 +38,11 @@ class TicketingService {
     return bcClient.post<BCValue>(`${SERVICE}_RequestResolution`, { _TicketNo: TicketNo, _CurrUserId: CurrUserId });
   }
 
+  // Admins only
+  async DeleteTicketAttachment(TicketNo: string, AttachmentId: number, CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_DeleteTicketAttachment`, { _TicketNo: TicketNo, _AttachmentId: AttachmentId, _CurrUserId: CurrUserId });
+  }
+
   async AnswerResolution(TicketNo: string, Accept: boolean, CurrUserId: string) {
     return bcClient.post<BCValue>(`${SERVICE}_AnswerResolution`, { _TicketNo: TicketNo, _Accept: Accept, _CurrUserId: CurrUserId });
   }

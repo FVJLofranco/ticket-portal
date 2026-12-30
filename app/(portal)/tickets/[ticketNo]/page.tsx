@@ -365,6 +365,19 @@ export default function TicketPage() {
     }
   };
 
+  const removeAttachment = async (a: TicketAttachment) => {
+    if (!window.confirm(`Delete ${a.FileName}? This cannot be undone.`)) return;
+    try {
+      setError(null);
+      setNotice(null);
+      await api.post("/delete-ticket-attachment", { TicketNo: ticket.TicketNo, AttachmentId: a.Id });
+      setNotice("Attachment deleted.");
+      await Promise.all([loadAttachments(ticket.TicketNo), loadComments(ticket.TicketNo)]);
+    } catch (err) {
+      setError(apiError(err, "Failed to delete the attachment."));
+    }
+  };
+
   const download = async (id: number) => {
     try {
       const res = await api.post("/get-ticket-attachment", { TicketNo: ticket.TicketNo, AttachmentId: id });
@@ -549,10 +562,15 @@ export default function TicketPage() {
               ) : (
                 <ul className="grid gap-1 sm:grid-cols-2">
                   {attachments.map((a) => (
-                    <li key={a.Id}>
-                      <button type="button" onClick={() => download(a.Id)} title="Download" className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-fg hover:bg-hover">
+                    <li key={a.Id} className="flex items-center gap-1">
+                      <button type="button" onClick={() => download(a.Id)} title="Download" className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-fg hover:bg-hover">
                         <Download className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{a.FileName}</span>
                       </button>
+                      {isStaff && (
+                        <button type="button" onClick={() => removeAttachment(a)} title="Delete file" aria-label={`Delete ${a.FileName}`} className="shrink-0 rounded-md p-1.5 text-muted hover:bg-red-500/10 hover:text-red-500">
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -572,7 +590,7 @@ export default function TicketPage() {
               ticketNo={ticket.TicketNo}
               outsiderNote={outsiderNote}
               comments={comments}
-              reload={() => loadComments(ticket.TicketNo)}
+              reload={() => Promise.all([loadComments(ticket.TicketNo), loadAttachments(ticket.TicketNo)]).then(() => undefined)}
               onError={setError}
               canRequestResolution={canRequestResolution}
               canAnswerResolution={canAnswerResolution}
@@ -691,7 +709,10 @@ function Comments({
   const [lightbox, setLightbox] = useState<{ src: string; name: string; id: number } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const me = usePortalUser()?.UserName ?? "";
+  const portalUser = usePortalUser();
+  const me = portalUser?.UserName ?? "";
+  const isAdminUser = portalUser?.Role === "Admin";
+  const [busyEntry, setBusyEntry] = useState<number | null>(null);
   const nearBottom = useRef(true);
   const [newBelow, setNewBelow] = useState(false);
 
@@ -777,8 +798,24 @@ function Comments({
     }
   };
 
-  const Item = ({ c, reply }: { c: TicketComment; reply?: boolean }) => (
-    <div className={`flex items-start gap-2 ${reply ? "ml-6" : ""}`}>
+  // Admins only (BC checks it again)
+  const deleteFile = async (c: TicketComment) => {
+    if (!c.Attachment || !window.confirm(`Delete ${c.Attachment.FileName}? This cannot be undone.`)) return;
+    try {
+      setBusyEntry(c.EntryNo);
+      onError(null);
+      await api.post("/delete-ticket-attachment", { TicketNo: ticketNo, AttachmentId: c.Attachment.Id });
+      await reload();
+    } catch (err) {
+      onError(apiError(err, "Failed to delete the attachment."));
+    } finally {
+      setBusyEntry(null);
+    }
+  };
+
+  // A plain function (not a component) so the edit box keeps its focus while typing
+  const renderItem = (c: TicketComment, reply?: boolean) => (
+    <div key={c.EntryNo} className={`flex items-start gap-2 ${reply ? "ml-6" : ""}`}>
     <Avatar name={c["User Id"]} />
     <div
       className={`min-w-0 flex-1 rounded-lg border p-3 ${
@@ -808,6 +845,11 @@ function Comments({
             <Paperclip className="h-3 w-3" /> {c.Attachment.FileName}
           </button>
         )
+      )}
+      {isAdminUser && c.Attachment && (
+        <button type="button" onClick={() => deleteFile(c)} disabled={busyEntry === c.EntryNo} className="mt-1 flex items-center gap-1 text-xs text-muted hover:text-red-500">
+          <Trash2 className="h-3 w-3" /> Delete file
+        </button>
       )}
       {c.AttachmentDeleted && <p className="mt-2 text-xs italic text-muted">Attachment was removed.</p>}
       {c.Kind === "ResolutionRequest" && c.EntryNo === lastRequestNo && canAnswerResolution && (
@@ -855,8 +897,8 @@ function Comments({
         {roots.length === 0 && <p className="py-6 text-center text-sm text-muted">No messages yet. Start the conversation.</p>}
         {roots.map((c) => (
           <div key={c.EntryNo} className="space-y-2">
-            <Item c={c} />
-            {visible.filter((r) => r.ParentEntryNo === c.EntryNo).map((r) => <Item key={r.EntryNo} c={r} reply />)}
+            {renderItem(c)}
+            {visible.filter((r) => r.ParentEntryNo === c.EntryNo).map((r) => renderItem(r, true))}
           </div>
         ))}
       </div>
