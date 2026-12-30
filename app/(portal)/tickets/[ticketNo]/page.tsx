@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useToastSync } from "@/components/toast";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Download, Paperclip, Reply, Save, Send, Trash2, X } from "lucide-react";
@@ -48,6 +49,8 @@ export default function TicketPage() {
   const [canAssign, setCanAssign] = useState(false);
   const [canEditBillable, setCanEditBillable] = useState(false);
   const [canEditHours, setCanEditHours] = useState(false);
+  const [canRequestResolution, setCanRequestResolution] = useState(false);
+  const [canAnswerResolution, setCanAnswerResolution] = useState(false);
   const [hoursText, setHoursText] = useState("");
   const [agents, setAgents] = useState<Agent[]>([]);
   const [assigning, setAssigning] = useState(false);
@@ -58,6 +61,7 @@ export default function TicketPage() {
   const [savingField, setSavingField] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  useToastSync({ error, notice });
 
   const loadAttachments = useCallback(async (no: string) => {
     const res = await api.post("/get-ticket-attachments", { TicketNo: no });
@@ -80,7 +84,7 @@ export default function TicketPage() {
   });
 
   const applyTicket = (
-    data: { Ticket: Ticket; CanEditStatus?: boolean; CanAssign?: boolean; CanEditBillable?: boolean; CanEditHours?: boolean; CanClaim?: boolean; IsAssignedToMe?: boolean },
+    data: { Ticket: Ticket; CanEditStatus?: boolean; CanAssign?: boolean; CanEditBillable?: boolean; CanEditHours?: boolean; CanRequestResolution?: boolean; CanAnswerResolution?: boolean; CanClaim?: boolean; IsAssignedToMe?: boolean },
     keepEdits = false,
   ) => {
     if (keepEdits) {
@@ -94,6 +98,8 @@ export default function TicketPage() {
     setCanAssign(Boolean(data.CanAssign));
     setCanEditBillable(Boolean(data.CanEditBillable));
     setCanEditHours(Boolean(data.CanEditHours));
+    setCanRequestResolution(Boolean(data.CanRequestResolution));
+    setCanAnswerResolution(Boolean(data.CanAnswerResolution));
     setHoursText(data.Ticket.HoursRendered ? String(data.Ticket.HoursRendered) : "");
   };
 
@@ -307,6 +313,23 @@ export default function TicketPage() {
     }
   };
 
+  // The chat asks the requester whether the ticket is resolved; the answer (or the cooldown) decides
+  const resolutionCall = async (path: "/request-resolution" | "/answer-resolution", body: object, fallback: string) => {
+    try {
+      setError(null);
+      setNotice(null);
+      const res = await api.post(path, { TicketNo: ticket.TicketNo, ...body });
+      setNotice(res.data?.Message ?? "Done.");
+      const fresh = await api.post("/get-ticket", { TicketNo: ticket.TicketNo });
+      applyTicket(fresh.data, !!baseline && (baseline.Title !== ticket.Title || baseline.Description !== ticket.Description));
+      await loadComments(ticket.TicketNo);
+    } catch (err) {
+      setError(apiError(err, fallback));
+    }
+  };
+  const requestResolution = () => resolutionCall("/request-resolution", {}, "Failed to ask for the confirmation.");
+  const answerResolution = (accept: boolean) => resolutionCall("/answer-resolution", { Accept: accept }, "Failed to send the answer.");
+
   const remove = async () => {
     if (!window.confirm(`Delete ticket ${ticket.TicketNo}? This cannot be undone.`)) return;
     try {
@@ -397,8 +420,6 @@ export default function TicketPage() {
         )}
       </div>
 
-      {error && <p className="shrink-0 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">{error}</p>}
-      {notice && !error && <p className="shrink-0 rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-600 dark:text-emerald-300">{notice}</p>}
 
       {/* Fields on both sides belong to this one form through their form attribute */}
       <form id="ticket-form" onSubmit={save} />
@@ -452,7 +473,6 @@ export default function TicketPage() {
                 />
                 <span className={label}>Billable</span>
               </label>
-              {!isAdmin && <span className="text-xs text-muted">{ticket.Billable ? "Yes" : "No"} - only an admin can change this.</span>}
             </div>
 
             {!isNew && isAdmin && (
@@ -547,7 +567,18 @@ export default function TicketPage() {
               Create the ticket first, then you can chat and add attachments.
             </p>
           ) : (
-            <Comments ticketNo={ticket.TicketNo} outsiderNote={outsiderNote} comments={comments} reload={() => loadComments(ticket.TicketNo)} onError={setError} />
+            <Comments
+              ticketNo={ticket.TicketNo}
+              outsiderNote={outsiderNote}
+              comments={comments}
+              reload={() => loadComments(ticket.TicketNo)}
+              onError={setError}
+              canRequestResolution={canRequestResolution}
+              canAnswerResolution={canAnswerResolution}
+              resolutionDueAt={ticket.ResolutionDueAt}
+              onRequestResolution={requestResolution}
+              onAnswerResolution={answerResolution}
+            />
           )}
         </aside>
       </div>
@@ -607,18 +638,47 @@ function ChatImage({
   );
 }
 
+const AVATAR_COLORS = ["#e0b95f", "#6ea8fe", "#75b798", "#ea868f", "#a98eda", "#f0a56b", "#5fc9d6"];
+
+// Round initial badge; the colour is derived from the name so a person keeps theirs
+function Avatar({ name }: { name: string }) {
+  const label = (name || "?").trim();
+  const initial = label.charAt(0).toUpperCase();
+  let hash = 0;
+  for (const ch of label.toLowerCase()) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return (
+    <div
+      title={label}
+      style={{ backgroundColor: AVATAR_COLORS[hash % AVATAR_COLORS.length] }}
+      className="flex h-9 w-9 shrink-0 select-none items-center justify-center rounded-full text-sm font-bold text-slate-900"
+    >
+      {initial}
+    </div>
+  );
+}
+
 function Comments({
   ticketNo,
   outsiderNote,
   comments,
   reload,
   onError,
+  canRequestResolution,
+  canAnswerResolution,
+  resolutionDueAt,
+  onRequestResolution,
+  onAnswerResolution,
 }: {
   ticketNo: string;
   outsiderNote: string | null;
   comments: TicketComment[];
   reload: () => Promise<void>;
   onError: (message: string | null) => void;
+  canRequestResolution: boolean;
+  canAnswerResolution: boolean;
+  resolutionDueAt?: string;
+  onRequestResolution: () => void;
+  onAnswerResolution: (accept: boolean) => void;
 }) {
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -653,6 +713,8 @@ function Comments({
   const roots = visible.filter((c) => !c.ParentEntryNo);
 
   const lastAuthor = visible[visible.length - 1]?.["User Id"];
+  // Only the newest request can still be answered
+  const lastRequestNo = [...visible].reverse().find((x) => x.Kind === "ResolutionRequest")?.EntryNo;
 
   // New messages scroll into view when the reader is at the bottom or wrote the message;
   // otherwise they keep their place and get a "New messages" button
@@ -715,7 +777,17 @@ function Comments({
   };
 
   const Item = ({ c, reply }: { c: TicketComment; reply?: boolean }) => (
-    <div className={`rounded-lg border border-line bg-card p-3 ${reply ? "ml-6" : ""}`}>
+    <div className={`flex items-start gap-2 ${reply ? "ml-6" : ""}`}>
+    <Avatar name={c["User Id"]} />
+    <div
+      className={`min-w-0 flex-1 rounded-lg border p-3 ${
+        c.Kind === "ResolutionRequest"
+          ? "border-amber-500/50 bg-amber-500/10"
+          : c.Kind === "ResolutionAnswer" || c.Kind === "System"
+            ? "border-line bg-hover italic"
+            : "border-line bg-card"
+      }`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
         <span className="font-medium text-fg">{c["User Id"]}</span>
         <span>{formatDateTime(c.DateTime)}</span>
@@ -737,11 +809,23 @@ function Comments({
         )
       )}
       {c.AttachmentDeleted && <p className="mt-2 text-xs italic text-muted">Attachment was removed.</p>}
-      {!reply && (
+      {c.Kind === "ResolutionRequest" && c.EntryNo === lastRequestNo && canAnswerResolution && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button onClick={() => onAnswerResolution(true)} className="rounded-lg bg-emerald-600 px-4 py-1.5 text-sm font-semibold text-white hover:opacity-90">
+            Yes, it is resolved
+          </button>
+          <button onClick={() => onAnswerResolution(false)} className="rounded-lg border border-line px-4 py-1.5 text-sm hover:bg-hover">
+            No, not yet
+          </button>
+          {resolutionDueAt && <span className="text-xs text-muted">Marked as resolved automatically on {formatDateTime(resolutionDueAt)} if there is no answer.</span>}
+        </div>
+      )}
+      {!reply && !c.Kind && (
         <button onClick={() => setReplyTo(c)} className="mt-2 flex items-center gap-1 text-xs font-medium text-accent hover:underline">
           <Reply className="h-3 w-3" /> Reply
         </button>
       )}
+    </div>
     </div>
   );
 
@@ -749,6 +833,16 @@ function Comments({
     <section className="flex h-[28rem] flex-col overflow-hidden rounded-xl lg:h-auto lg:min-h-48 lg:flex-1 border border-line bg-hover shadow-card">
       <h2 className="flex shrink-0 items-center justify-between border-b border-line bg-card px-4 py-2.5 text-sm font-medium">
         <span>Chat ({visible.length})</span>
+        {canRequestResolution && (
+          <button
+            type="button"
+            onClick={onRequestResolution}
+            title={`Posts "Is this ticket resolved?" in the chat. If the requester does not answer in time, the ticket is marked as resolved.`}
+            className="rounded-lg border border-line px-2.5 py-1 text-xs font-medium hover:bg-hover"
+          >
+            Ask requester to confirm resolved
+          </button>
+        )}
         <span className="flex items-center gap-1.5 text-xs font-normal text-muted" title="New messages appear automatically">
           <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" /> Live
         </span>
@@ -813,7 +907,7 @@ function Comments({
             onChange={(e) => setText(e.target.value)}
             onPaste={onPaste}
             onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); }}
-            placeholder="Write a message… (Ctrl+Enter to send, paste an image with Ctrl+V)"
+            placeholder="Write a message…"
             className={`${inputClass} max-h-28 resize-none`}
           />
           <input ref={fileInput} type="file" hidden onChange={(e) => setFile(e.target.files?.[0] ?? null)} />

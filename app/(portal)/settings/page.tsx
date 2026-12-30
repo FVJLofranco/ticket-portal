@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useToastSync } from "@/components/toast";
 import { Save } from "lucide-react";
 import { api, apiError } from "@/lib/api";
 import { usePortalUser } from "@/components/portal-shell";
@@ -55,6 +56,7 @@ export default function TicketingSetupPage() {
   const [version, setVersion] = useState(0); // new value = the row tables start again from BC
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  useToastSync({ error, notice });
   const [savingSection, setSavingSection] = useState<string | null>(null);
   const [creatingContainer, setCreatingContainer] = useState(false);
 
@@ -71,6 +73,7 @@ export default function TicketingSetupPage() {
         DueDaysMedium: d.DueDaysMedium,
         DueDaysHigh: d.DueDaysHigh,
         DueDaysCritical: d.DueDaysCritical,
+        ResolutionCooldownMinutes: d.ResolutionCooldownMinutes,
         BlobAccountName: d.BlobAccountName,
         BlobContainerName: d.BlobContainerName,
         BlobAccountKey: "",
@@ -162,6 +165,7 @@ export default function TicketingSetupPage() {
                 <input
                   type={f.type === "number" ? "number" : f.type === "password" ? "password" : "text"}
                   min={f.type === "number" ? 0 : undefined}
+                  step={f.type === "number" ? "any" : undefined}
                   autoComplete={f.type === "password" ? "new-password" : undefined}
                   value={String(form[f.key] ?? "")}
                   disabled={f.type === "readonly"}
@@ -215,8 +219,6 @@ export default function TicketingSetupPage() {
     <div className="mx-auto max-w-5xl space-y-4 p-4 pb-16 md:p-6 md:pb-16">
       <h1 className="page-title">Ticketing setup</h1>
 
-      {error && <div className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
-      {notice && <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{notice}</div>}
 
       {!data ? (
         !error && <p className="text-sm text-muted">Loading...</p>
@@ -233,6 +235,7 @@ export default function TicketingSetupPage() {
             { key: "DueDaysMedium", label: "Due days (Medium)", type: "number" },
             { key: "DueDaysHigh", label: "Due days (High)", type: "number" },
             { key: "DueDaysCritical", label: "Due days (Critical)", type: "number" },
+            { key: "ResolutionCooldownMinutes", label: "Resolution confirmation cooldown (minutes)", type: "number", hint: "How long the requester has to answer \"Is this ticket resolved?\" before it is marked as resolved automatically." },
           ])}
 
           <section className={card}>
@@ -267,31 +270,6 @@ export default function TicketingSetupPage() {
               An employee sees the tickets they created or are assigned to. A manager also sees the tickets of the users of their company.
             </p>
           </section>
-
-          {section(
-            "blob",
-            "Azure Blob Storage",
-            [
-              { key: "BlobAccountName", label: "Storage account name", hint: "Leave it blank to keep attachments in Business Central." },
-              { key: "BlobContainerName", label: "Storage container name" },
-              {
-                key: "BlobAccountKey",
-                label: data.HasBlobAccountKey ? "Storage account key (saved, encrypted)" : "Storage account key",
-                type: "password",
-              },
-            ],
-            <div className="mt-3">
-              <button
-                type="button"
-                onClick={createContainer}
-                disabled={creatingContainer}
-                className="rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-hover disabled:opacity-60"
-              >
-                {creatingContainer ? "Creating..." : "Create container"}
-              </button>
-              <span className="ml-2 text-xs text-muted">Saves these three fields and creates the container if it does not exist.</span>
-            </div>,
-          )}
 
           {section(
             "budget",
@@ -332,6 +310,31 @@ export default function TicketingSetupPage() {
             </p>,
           )}
 
+          {section(
+            "blob",
+            "Azure Blob Storage",
+            [
+              { key: "BlobAccountName", label: "Storage account name", hint: "Leave it blank to keep attachments in Business Central." },
+              { key: "BlobContainerName", label: "Storage container name" },
+              {
+                key: "BlobAccountKey",
+                label: data.HasBlobAccountKey ? "Storage account key (saved, encrypted)" : "Storage account key",
+                type: "password",
+              },
+            ],
+            <div className="mt-3">
+              <button
+                type="button"
+                onClick={createContainer}
+                disabled={creatingContainer}
+                className="rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-hover disabled:opacity-60"
+              >
+                {creatingContainer ? "Creating..." : "Create container"}
+              </button>
+              <span className="ml-2 text-xs text-muted">Saves these three fields and creates the container if it does not exist.</span>
+            </div>,
+          )}
+          
           {section("integration", "Integration & automation", [
             { key: "TokenUrl", label: "Token URL", hint: "The OAuth token URL used to get an access token for the email flow." },
             { key: "GrantType", label: "Grant type", hint: "Leave blank to use client_credentials." },

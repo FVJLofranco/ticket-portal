@@ -163,7 +163,7 @@ export function NotificationsProvider({ enabled, children }: { enabled: boolean;
 }
 
 // ─── Bell ───────────────────────────────────────────────────────────────────
-export function NotificationBell({ className = "" }: { className?: string }) {
+export function NotificationBell({ className = "", align = "left" }: { className?: string; align?: "left" | "right" }) {
   const { total, items, soundOn, setSoundOn } = useNotifications();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -188,7 +188,7 @@ export function NotificationBell({ className = "" }: { className?: string }) {
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="fixed left-3 top-16 z-50 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-line bg-card text-fg shadow-2xl">
+          <div className={`fixed top-16 z-50 ${align === "right" ? "right-3" : "left-3"} w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-line bg-card text-fg shadow-2xl`}>
             <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
               <h2 className="text-sm font-semibold">Notifications</h2>
               <button

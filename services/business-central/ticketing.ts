@@ -32,6 +32,16 @@ class TicketingService {
   }
 
 
+
+  // ── Resolution confirmation ────────────────────────────────────────────────
+  async RequestResolution(TicketNo: string, CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_RequestResolution`, { _TicketNo: TicketNo, _CurrUserId: CurrUserId });
+  }
+
+  async AnswerResolution(TicketNo: string, Accept: boolean, CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_AnswerResolution`, { _TicketNo: TicketNo, _Accept: Accept, _CurrUserId: CurrUserId });
+  }
+
   // ── Ticketing Setup (admins only) ──────────────────────────────────────────
   async GetSetupData(CurrUserId: string) {
     return bcClient.post<BCValue>(`${SERVICE}_GetSetupData`, { _CurrUserId: CurrUserId });

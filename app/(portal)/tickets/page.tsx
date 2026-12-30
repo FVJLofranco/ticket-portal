@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
+import { useToastSync } from "@/components/toast";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Paperclip, Plus, Search, Trash2, UserX } from "lucide-react";
@@ -45,6 +46,7 @@ function TicketList() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useToastSync({ error });
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"newest" | "updated" | "due" | "priority">("newest");
 
@@ -206,7 +208,6 @@ function TicketList() {
         </select>
       </div>
 
-      {error && <p className="shrink-0 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">{error}</p>}
 
       {/* Only this list scrolls */}
       <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-line bg-card shadow-card">

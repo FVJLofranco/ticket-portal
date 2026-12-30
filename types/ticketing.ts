@@ -18,6 +18,8 @@ export type Ticket = {
   Category: string;
   Billable?: boolean;
   HoursRendered?: number;
+  ResolutionStatus?: string; // Pending while the requester has not answered
+  ResolutionDueAt?: string;
   CreatedBy: string;
   CreatedByCompany: string;
   UpdatedAt?: string;
@@ -50,6 +52,7 @@ export type TicketComment = {
   EntryNo: number;
   ParentEntryNo: number;
   "Comment Type"?: string;
+  Kind?: string; // ResolutionRequest, ResolutionAnswer or System; blank for a normal comment
   "Comment Text": string;
   "User Id": string;
   AttachmentId?: number;
@@ -109,6 +112,7 @@ export type SetupData = {
   DueDaysMedium: number;
   DueDaysHigh: number;
   DueDaysCritical: number;
+  ResolutionCooldownMinutes: number;
   Admins: SetupAdmin[];
   Users: SetupUser[];
   BlobAccountName: string;

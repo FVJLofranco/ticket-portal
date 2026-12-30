@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useToastSync } from "@/components/toast";
 import Link from "next/link";
 import { api, apiError } from "@/lib/api";
 import { isStaffRole, usePortalUser } from "@/components/portal-shell";
@@ -35,6 +36,7 @@ export default function DashboardPage() {
   const [month, setMonth] = useState(""); // blank = all time
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useToastSync({ error });
 
   useEffect(() => {
     let cancelled = false;
@@ -75,7 +77,6 @@ export default function DashboardPage() {
         </select>
       </div>
 
-      {error && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">{error}</p>}
       {!data && !error && <p className="py-10 text-center text-muted">Loading dashboard…</p>}
 
       {data && (
