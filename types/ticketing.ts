@@ -16,11 +16,13 @@ export type Ticket = {
   TicketStatus: string;
   Priority: string;
   Category: string;
+  Billable?: boolean;
+  HoursRendered?: number;
   CreatedBy: string;
   CreatedByCompany: string;
   UpdatedAt?: string;
   AssignedTo: string;
-  Assignees?: { UserName: string; Department: string }[];
+  Assignees?: { UserName: string }[];
   DueDate: string; // YYYY-MM-DD or empty
   IsOverdue: boolean;
   FirstResponseAt?: string;
@@ -60,7 +62,6 @@ export type CountItem = { Name: string; Count: number };
 
 export type AgentStats = {
   UserName: string;
-  Department: string;
   Open: number;
   InProgress: number;
   HighPriority: number;
@@ -68,7 +69,7 @@ export type AgentStats = {
   Resolved: number;
 };
 
-export type Agent = { UserName: string; Department: string; Role: string };
+export type Agent = { UserName: string; Role: string };
 
 export type Dashboard = {
   Month: string;
@@ -82,4 +83,5 @@ export type Dashboard = {
   Unassigned: number;
   AvgResponseHours: number;
   Agents: AgentStats[];
+  Budget?: { Enforced: boolean; AvailableHours: number; NextExpiry?: string };
 };

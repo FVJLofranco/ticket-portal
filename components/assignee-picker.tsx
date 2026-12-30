@@ -44,7 +44,7 @@ export function AssigneePicker({ people, selected, disabled, onSave }: Props) {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return people.filter((p) => !q || `${p.UserName} ${p.Department} ${p.Role}`.toLowerCase().includes(q));
+    return people.filter((p) => !q || `${p.UserName} ${p.Role}`.toLowerCase().includes(q));
   }, [people, query]);
 
   const toggle = (name: string) =>
@@ -89,7 +89,6 @@ export function AssigneePicker({ people, selected, disabled, onSave }: Props) {
                   <input type="checkbox" checked={draft.includes(p.UserName)} onChange={() => toggle(p.UserName)} />
                   <span className="flex-1">
                     {p.UserName}
-                    {p.Department && <span className="text-xs text-muted"> · {p.Department}</span>}
                   </span>
                   <span className="text-xs text-muted">{p.Role}</span>
                 </label>

@@ -58,6 +58,8 @@ class TicketingService {
     Status: string,
     Priority: string,
     Category: string,
+    Billable: string,
+    HoursRendered: string,
     CurrUserId: string,
   ) {
     return bcClient.post<BCValue>(`${SERVICE}_UpsertTicket`, {
@@ -67,6 +69,8 @@ class TicketingService {
       _Status: Status,
       _Priority: Priority,
       _Category: Category,
+      _Billable: Billable,
+      _HoursRendered: HoursRendered,
       _CurrUserId: CurrUserId,
     });
   }

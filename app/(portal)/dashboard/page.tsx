@@ -104,6 +104,23 @@ export default function DashboardPage() {
               label="Average response time"
               tone="text-fg"
             />
+
+          {data.Budget && (
+            <>
+              <h2 className="group-title">Ticket budget</h2>
+              <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+                <Tile
+                  value={data.Budget.AvailableHours}
+                  unit="hrs"
+                  label={data.Budget.NextExpiry ? `Hours left (next expiry ${data.Budget.NextExpiry})` : "Hours left"}
+                  tone={data.Budget.AvailableHours > 0 ? "text-emerald-600" : "text-red-600"}
+                />
+              </div>
+              {data.Budget.Enforced && data.Budget.AvailableHours <= 0 && (
+                <p className="text-sm text-red-600">The budget is used up, so new tickets cannot be created until a new voucher is added.</p>
+              )}
+            </>
+          )}
           </div>
         </>
       )}

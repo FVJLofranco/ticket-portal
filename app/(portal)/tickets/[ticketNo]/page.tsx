@@ -20,6 +20,7 @@ const EMPTY: Ticket = {
   TicketStatus: "New",
   Priority: "Medium",
   Category: "",
+  Billable: false,
   CreatedBy: "",
   CreatedByCompany: "",
   AssignedTo: "",
@@ -45,6 +46,9 @@ export default function TicketPage() {
   const [options, setOptions] = useState<TicketOptions>({ TicketStatuses: [], Priorities: [], Categories: [] });
   const [canEditStatus, setCanEditStatus] = useState(false);
   const [canAssign, setCanAssign] = useState(false);
+  const [canEditBillable, setCanEditBillable] = useState(false);
+  const [canEditHours, setCanEditHours] = useState(false);
+  const [hoursText, setHoursText] = useState("");
   const [agents, setAgents] = useState<Agent[]>([]);
   const [assigning, setAssigning] = useState(false);
   const [attachments, setAttachments] = useState<TicketAttachment[]>([]);
@@ -76,7 +80,7 @@ export default function TicketPage() {
   });
 
   const applyTicket = (
-    data: { Ticket: Ticket; CanEditStatus?: boolean; CanAssign?: boolean; CanClaim?: boolean; IsAssignedToMe?: boolean },
+    data: { Ticket: Ticket; CanEditStatus?: boolean; CanAssign?: boolean; CanEditBillable?: boolean; CanEditHours?: boolean; CanClaim?: boolean; IsAssignedToMe?: boolean },
     keepEdits = false,
   ) => {
     if (keepEdits) {
@@ -88,6 +92,9 @@ export default function TicketPage() {
     }
     setCanEditStatus(Boolean(data.CanEditStatus));
     setCanAssign(Boolean(data.CanAssign));
+    setCanEditBillable(Boolean(data.CanEditBillable));
+    setCanEditHours(Boolean(data.CanEditHours));
+    setHoursText(data.Ticket.HoursRendered ? String(data.Ticket.HoursRendered) : "");
   };
 
   // Live updates: ask BC for the ticket's version every few seconds and reload only when it changed
@@ -201,6 +208,46 @@ export default function TicketPage() {
     }
   };
 
+  const saveBillable = async (value: boolean) => {
+    const previous = ticket.Billable ?? false;
+    setTicket((t) => ({ ...t, Billable: value }));
+    if (isNew) return;
+    try {
+      setSavingField("Billable");
+      setError(null);
+      setNotice(null);
+      await api.post("/upsert-ticket", { TicketNo: ticket.TicketNo, Billable: value });
+      const fresh = await api.post("/get-ticket", { TicketNo: ticket.TicketNo });
+      const base = baseline;
+      applyTicket(fresh.data, !!base && (base.Title !== ticket.Title || base.Description !== ticket.Description));
+      setNotice("Saved.");
+    } catch (err) {
+      setTicket((t) => ({ ...t, Billable: previous }));
+      setError(apiError(err, "Failed to save the change."));
+    } finally {
+      setSavingField(null);
+    }
+  };
+
+  const saveHours = async () => {
+    const value = hoursText.trim();
+    if (value === "" || Number(value) === (ticket.HoursRendered ?? 0)) return;
+    try {
+      setSavingField("Hours");
+      setError(null);
+      setNotice(null);
+      await api.post("/upsert-ticket", { TicketNo: ticket.TicketNo, HoursRendered: value });
+      const fresh = await api.post("/get-ticket", { TicketNo: ticket.TicketNo });
+      applyTicket(fresh.data, !!baseline && (baseline.Title !== ticket.Title || baseline.Description !== ticket.Description));
+      setNotice("Hours saved.");
+    } catch (err) {
+      setHoursText(ticket.HoursRendered ? String(ticket.HoursRendered) : "");
+      setError(apiError(err, "Failed to save the hours."));
+    } finally {
+      setSavingField(null);
+    }
+  };
+
   const textDirty = !!baseline && (baseline.Title !== ticket.Title || baseline.Description !== ticket.Description);
 
   // Title and description save when the field loses focus (only if something changed)
@@ -243,6 +290,8 @@ export default function TicketPage() {
         Status: canEditStatus ? ticket.TicketStatus : "",
         Priority: ticket.Priority,
         Category: ticket.Category,
+        // Only admins send it; BC refuses anyone else
+        Billable: isAdmin ? ticket.Billable : undefined,
       });
       if (isNew) {
         router.replace(`${listUrl}/${encodeURIComponent(res.data.TicketNo)}`);
@@ -393,6 +442,37 @@ export default function TicketPage() {
               </label>
             </div>
 
+            <div className="mt-3 flex items-center gap-2">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={Boolean(ticket.Billable)}
+                  disabled={!(isAdmin && (isNew || canEditBillable)) || savingField === "Billable"}
+                  onChange={(e) => saveBillable(e.target.checked)}
+                />
+                <span className={label}>Billable</span>
+              </label>
+              {!isAdmin && <span className="text-xs text-muted">{ticket.Billable ? "Yes" : "No"} - only an admin can change this.</span>}
+            </div>
+
+            {!isNew && isAdmin && (
+              <label className="mt-3 block max-w-xs space-y-1">
+                <span className={label}>Hours rendered</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.25"
+                  value={hoursText}
+                  disabled={!canEditHours || savingField === "Hours"}
+                  onChange={(e) => setHoursText(e.target.value)}
+                  onBlur={saveHours}
+                  placeholder={canEditHours ? "Hours spent on this ticket" : ticket.Billable ? "Available once the ticket is resolved" : "Only billable tickets use the budget"}
+                  className={inputClass}
+                />
+                <p className="text-xs text-muted">Only billable tickets use the ticket budget.</p>
+              </label>
+            )}
+
             {isNew ? (
               <button type="submit" form="ticket-form" disabled={saving} className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg bg-btn px-4 py-2 text-sm font-semibold text-btn-fg hover:opacity-90 disabled:opacity-60 sm:w-auto">
                 <Save className="h-4 w-4" /> {saving ? "Saving…" : "Create ticket"}
@@ -421,7 +501,7 @@ export default function TicketPage() {
                           <span className="font-semibold text-red-600">{isStaff ? "UNASSIGNED" : "Not assigned yet"}</span>
                         ) : (
                           (ticket.Assignees ?? []).map((a) => (
-                            <span key={a.UserName} className="rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium" title={a.Department}>
+                            <span key={a.UserName} className="rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium">
                               {a.UserName}
                             </span>
                           ))

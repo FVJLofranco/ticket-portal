@@ -8,7 +8,7 @@ export async function POST(req: Request) {
   if ("response" in guard) return guard.response;
 
   try {
-    const { TicketNo, Title, Description, Status, Priority, Category } = await req.json();
+    const { TicketNo, Title, Description, Status, Priority, Category, Billable, HoursRendered } = await req.json();
     if (!TicketNo && !String(Title ?? "").trim()) {
       return NextResponse.json({ error: "Title is required." }, { status: 400 });
     }
@@ -21,6 +21,8 @@ export async function POST(req: Request) {
         Status ?? "",
         Priority ?? "",
         Category ?? "",
+        Billable === undefined || Billable === null ? "" : String(Billable),
+        HoursRendered === undefined || HoursRendered === null ? "" : String(HoursRendered),
         guard.userId,
       ),
     );
