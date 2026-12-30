@@ -31,6 +31,37 @@ class TicketingService {
     });
   }
 
+
+  // ── Ticketing Setup (admins only) ──────────────────────────────────────────
+  async GetSetupData(CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_GetSetupData`, { _CurrUserId: CurrUserId });
+  }
+
+  async SaveSetupData(Payload: object, CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_SaveSetupData`, {
+      _Payload: JSON.stringify(Payload),
+      _CurrUserId: CurrUserId,
+    });
+  }
+
+  // Kind: User, Admin or Voucher
+  async SaveSetupRow(Kind: string, Payload: object, CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_SaveSetupRow`, {
+      _Kind: Kind,
+      _Payload: JSON.stringify(Payload),
+      _CurrUserId: CurrUserId,
+    });
+  }
+
+  async DeleteSetupRow(Kind: string, Key: string, CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_DeleteSetupRow`, { _Kind: Kind, _Key: Key, _CurrUserId: CurrUserId });
+  }
+
+  // Action: CreateContainer or SharePortalLink (Key = "User:<name>" / "Admin:<name>")
+  async RunSetupAction(Action: string, Key: string, CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_RunSetupAction`, { _Action: Action, _Key: Key, _CurrUserId: CurrUserId });
+  }
+
   // ── Tickets ────────────────────────────────────────────────────────────────
   async GetTicketOptions() {
     return bcClient.post<BCValue>(`${SERVICE}_GetTicketOptions`, {});

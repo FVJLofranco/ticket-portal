@@ -85,3 +85,45 @@ export type Dashboard = {
   Agents: AgentStats[];
   Budget?: { Enforced: boolean; AvailableHours: number; NextExpiry?: string };
 };
+
+// ── Ticketing Setup ──────────────────────────────────────────────────────────
+export type SetupAdmin = { UserName: string; Email: string; Active: boolean };
+export type SetupUser = SetupAdmin & { UserType: string; CompanyName: string };
+export type SetupVoucher = {
+  EntryNo: number;
+  VoucherNo: string;
+  Description: string;
+  Hours: number;
+  HoursUsed: number;
+  RemainingHours: number;
+  StartingDate: string; // YYYY-MM-DD or empty
+  ExpiryDate: string;
+};
+
+export type SetupData = {
+  Code: string;
+  Description: string;
+  TicketNoSeries: string;
+  NoSeriesOptions: string[];
+  DueDaysLow: number;
+  DueDaysMedium: number;
+  DueDaysHigh: number;
+  DueDaysCritical: number;
+  Admins: SetupAdmin[];
+  Users: SetupUser[];
+  BlobAccountName: string;
+  BlobContainerName: string;
+  HasBlobAccountKey: boolean;
+  EnforceTicketBudget: boolean;
+  AvailableHours: number;
+  Vouchers: SetupVoucher[];
+  PortalBaseUrl: string;
+  PortalLandingPage: string;
+  PortalLink: string;
+  TokenUrl: string;
+  GrantType: string;
+  ClientId: string;
+  HasClientSecret: boolean;
+  PowerAutomateScope: string;
+  EmailNotificationEndpoint: string;
+};

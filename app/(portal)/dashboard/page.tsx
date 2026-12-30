@@ -104,6 +104,7 @@ export default function DashboardPage() {
               label="Average response time"
               tone="text-fg"
             />
+          </div>
 
           {data.Budget && (
             <>
@@ -121,7 +122,6 @@ export default function DashboardPage() {
               )}
             </>
           )}
-          </div>
         </>
       )}
     </div>

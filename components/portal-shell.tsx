@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, LogOut, PlusCircle, Ticket } from "lucide-react";
+import { LayoutDashboard, LogOut, PlusCircle, Settings, Ticket } from "lucide-react";
 import { api } from "@/lib/api";
 import { initials } from "@/lib/tickets";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -23,6 +23,11 @@ const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/tickets", label: "Tickets", icon: Ticket },
   { href: "/tickets/new", label: "New ticket", icon: PlusCircle },
+];
+
+// Only admins see these
+const ADMIN_NAV = [
+  { href: "/settings", label: "Ticketing setup", icon: Settings },
 ];
 
 function TicketsBadge() {
@@ -86,7 +91,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:pb-0">
-          {NAV.map(({ href, label, icon: Icon }) => (
+          {[...NAV, ...(user?.Role === "Admin" ? ADMIN_NAV : [])].map(({ href, label, icon: Icon }) => (
             <Link key={href} href={href} className={`nav-link ${isActive(href) ? "active" : ""}`}>
               <Icon className="h-4 w-4" /> {label}
               {href === "/tickets" && <TicketsBadge />}
