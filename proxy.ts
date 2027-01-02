@@ -70,7 +70,7 @@ export async function proxy(req: NextRequest) {
     if (req.cookies.get("auth_session")) res.cookies.set("auth_session", "", { path: "/", maxAge: 0 });
     // A Microsoft session that is not a ticketing user is not signed in either
     for (const { name } of req.cookies.getAll()) {
-      if (name.includes("next-auth.session-token")) res.cookies.set(name, "", { path: "/", maxAge: 0 });
+      if (name.includes("next-auth.session-token")) res.cookies.set(name, "", { path: "/", maxAge: 0, secure: name.startsWith("__Secure-") });
     }
     return res;
   }
