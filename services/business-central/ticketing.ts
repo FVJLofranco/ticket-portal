@@ -159,6 +159,15 @@ class TicketingService {
     });
   }
 
+  // Admins only, on a ticket an admin created
+  async SetTicketCompany(TicketNo: string, Company: string, CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_SetTicketCompany`, {
+      _TicketNo: TicketNo,
+      _Company: Company,
+      _CurrUserId: CurrUserId,
+    });
+  }
+
   // Blank AssignTo unassigns. Admins assign anyone; agents only take or release their own.
   async AssignTicket(TicketNo: string, AssignTo: string, CurrUserId: string) {
     return bcClient.post<BCValue>(`${SERVICE}_AssignTicket`, {

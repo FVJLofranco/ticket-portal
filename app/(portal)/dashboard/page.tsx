@@ -21,12 +21,15 @@ const FALLBACK_COLORS = ["#6366f1", "#ec4899", "#14b8a6", "#a855f7", "#f97316"];
 
 const monthValue = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
+// The first month the dashboard offers; earlier months are never listed
+const FIRST_MONTH = new Date(2027, 0, 1);
+
+// Newest first: this month back to FIRST_MONTH, at most a year of them
 function monthOptions() {
   const now = new Date();
-  return Array.from({ length: 12 }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    return { value: monthValue(d), label: d.toLocaleDateString(undefined, { month: "short", year: "numeric" }) };
-  });
+  return Array.from({ length: 12 }, (_, i) => new Date(now.getFullYear(), now.getMonth() - i, 1))
+    .filter((d) => d >= FIRST_MONTH)
+    .map((d) => ({ value: monthValue(d), label: d.toLocaleDateString(undefined, { month: "short", year: "numeric" }) }));
 }
 
 export default function DashboardPage() {

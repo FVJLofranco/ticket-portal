@@ -52,6 +52,8 @@ export default function TicketPage() {
   const [canEditHours, setCanEditHours] = useState(false);
   const [canRequestResolution, setCanRequestResolution] = useState(false);
   const [canAnswerResolution, setCanAnswerResolution] = useState(false);
+  const [canSetCompany, setCanSetCompany] = useState(false);
+  const [companies, setCompanies] = useState<string[]>([]);
   const [hoursText, setHoursText] = useState("");
   const [agents, setAgents] = useState<Agent[]>([]);
   const [assigning, setAssigning] = useState(false);
@@ -85,7 +87,7 @@ export default function TicketPage() {
   });
 
   const applyTicket = (
-    data: { Ticket: Ticket; CanEditStatus?: boolean; CanAssign?: boolean; CanEditBillable?: boolean; CanEditHours?: boolean; CanRequestResolution?: boolean; CanAnswerResolution?: boolean; CanClaim?: boolean; IsAssignedToMe?: boolean },
+    data: { Ticket: Ticket; CanEditStatus?: boolean; CanAssign?: boolean; CanEditBillable?: boolean; CanEditHours?: boolean; CanRequestResolution?: boolean; CanAnswerResolution?: boolean; CanClaim?: boolean; IsAssignedToMe?: boolean; CanSetCompany?: boolean },
     keepEdits = false,
   ) => {
     if (keepEdits) {
@@ -100,6 +102,7 @@ export default function TicketPage() {
     setCanEditBillable(Boolean(data.CanEditBillable));
     setCanEditHours(Boolean(data.CanEditHours));
     setCanRequestResolution(Boolean(data.CanRequestResolution));
+    setCanSetCompany(Boolean(data.CanSetCompany));
     setCanAnswerResolution(Boolean(data.CanAnswerResolution));
     setHoursText(data.Ticket.HoursRendered ? String(data.Ticket.HoursRendered) : "");
   };
@@ -186,6 +189,39 @@ export default function TicketPage() {
   }, [isNew, ticketNo, loadAttachments, loadComments]);
 
   const set = (field: keyof Ticket, value: string) => setTicket((t) => ({ ...t, [field]: value }));
+
+  // The companies an admin can choose from are those of the ticketing users
+  useEffect(() => {
+    if (!isAdmin) return;
+    api
+      .get("/settings")
+      .then((res) => {
+        const names: string[] = (res.data?.Users ?? []).map((u: { CompanyName?: string }) => u.CompanyName ?? "").filter(Boolean);
+        setCompanies([...new Set(names)].sort((a, b) => a.localeCompare(b)));
+      })
+      .catch((err) => setError(apiError(err, "Failed to load the companies.")));
+  }, [isAdmin]);
+
+  // Saves as soon as it is picked; a new ticket sends it right after it is created
+  const saveCompany = async (value: string) => {
+    const previous = ticket.CreatedByCompany;
+    set("CreatedByCompany", value);
+    if (isNew) return;
+    try {
+      setSavingField("Company");
+      setError(null);
+      setNotice(null);
+      await api.post("/set-ticket-company", { TicketNo: ticket.TicketNo, Company: value });
+      const fresh = await api.post("/get-ticket", { TicketNo: ticket.TicketNo });
+      applyTicket(fresh.data, true);
+      setNotice("Saved.");
+    } catch (err) {
+      set("CreatedByCompany", previous);
+      setError(apiError(err, "Failed to set the company."));
+    } finally {
+      setSavingField(null);
+    }
+  };
 
   // Status, priority and category save as soon as they are picked (a new ticket waits for "Create ticket")
   const saveField = async (field: "TicketStatus" | "Priority" | "Category", value: string) => {
@@ -301,6 +337,12 @@ export default function TicketPage() {
         Billable: isAdmin ? ticket.Billable : undefined,
       });
       if (isNew) {
+        if (isAdmin && ticket.CreatedByCompany) {
+          // The ticket exists by now, so a failure here must not lead to creating it twice
+          await api
+            .post("/set-ticket-company", { TicketNo: res.data.TicketNo, Company: ticket.CreatedByCompany })
+            .catch((err) => setError(apiError(err, "The ticket was created, but the company was not saved.")));
+        }
         router.replace(`${listUrl}/${encodeURIComponent(res.data.TicketNo)}`);
       } else {
         setNotice("Ticket saved.");
@@ -476,6 +518,16 @@ export default function TicketPage() {
                 {describe(ticket.Category) && <p className="text-xs text-muted">{describe(ticket.Category)}</p>}
               </label>
             </div>
+
+            {isAdmin && (isNew || canSetCompany) && (
+              <label className="mt-3 block max-w-xs space-y-1">
+                <span className={label}>Company</span>
+                <select value={ticket.CreatedByCompany ?? ""} disabled={savingField === "Company"} onChange={(e) => saveCompany(e.target.value)} className={inputClass}>
+                  <option value="">No company</option>
+                  {[...new Set([...companies, ticket.CreatedByCompany].filter(Boolean))].map((c) => <option key={c}>{c}</option>)}
+                </select>
+              </label>
+            )}
 
             {/* Users see this only once an admin has marked the ticket billable */}
             {(isAdmin || ticket.Billable) && (
