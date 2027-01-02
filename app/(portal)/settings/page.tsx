@@ -347,6 +347,7 @@ export default function TicketingSetupPage() {
             "portal",
             "Portal",
             [
+              { key: "PortalBaseUrl", label: "Base URL" },
               { key: "PortalLandingPage", label: "Landing page" },
             ],
             <p className="mt-3 break-all text-sm">
