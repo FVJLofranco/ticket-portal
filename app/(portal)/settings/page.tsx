@@ -300,6 +300,7 @@ export default function TicketingSetupPage() {
               keyField="UserName"
               emptyRow={{ UserName: "", Email: "", UserType: "Employee", CompanyName: "", Active: true }}
               addLabel="Add user"
+              searchable
               flag={inactiveFlag}
               canShareLink
               {...rowProps}

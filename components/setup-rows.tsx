@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Mail, Plus, Save, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Mail, Plus, Save, Search, Trash2 } from "lucide-react";
 import { api, apiError } from "@/lib/api";
 
 export type Row = Record<string, string | number | boolean>;
@@ -25,6 +25,7 @@ type Props = {
   emptyRow: Row;
   addLabel: string;
   canShareLink?: boolean;
+  searchable?: boolean;
   // Returns a reason (e.g. "Expired") for rows that are shown in red, or null for a normal row
   flag?: (row: Row) => string | null;
   onChanged: () => void; // reload the setup
@@ -37,10 +38,31 @@ const cell =
 
 // Rows of a setup table that are edited in place: change a cell, press Save on the row.
 // The parent gives a new `key` after a reload so the drafts start again from what BC holds.
-export function SetupRows({ kind, columns, rows, keyField, emptyRow, addLabel, canShareLink, flag, onChanged, onNotice, onError }: Props) {
+export function SetupRows({ kind, columns, rows, keyField, emptyRow, addLabel, canShareLink, searchable, flag, onChanged, onNotice, onError }: Props) {
   const [drafts, setDrafts] = useState<Row[]>(() => rows.map((r) => ({ ...r, _new: false, _dirty: false, _original: String(r[keyField] ?? "") })));
   const [busy, setBusy] = useState<number | null>(null);
   const [sharingAll, setSharingAll] = useState(false);
+
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<{ key: string; asc: boolean } | null>(null);
+
+  // Search and sort go by the saved values, so a row does not move or vanish while it is being typed in.
+  // New rows are always shown, at the bottom. `i` stays the row's place in `drafts`.
+  const needle = query.trim().toLowerCase();
+  const visible = drafts
+    .map((row, i) => ({ row, i, saved: row._new ? null : rows[i] }))
+    .filter(({ saved }) => !saved || !needle || columns.some((c) => c.type !== "bool" && String(saved[c.key] ?? "").toLowerCase().includes(needle)))
+    .sort((a, b) => {
+      if (!a.saved || !b.saved) return Number(!a.saved) - Number(!b.saved);
+      if (!sort) return 0;
+      const x = a.saved[sort.key] ?? "";
+      const y = b.saved[sort.key] ?? "";
+      const order = typeof x === "string" ? x.localeCompare(String(y), undefined, { numeric: true, sensitivity: "base" }) : Number(x) - Number(y);
+      return sort.asc ? order : -order;
+    });
+
+  // Ascending, then descending, then back to the order Business Central sent
+  const toggleSort = (key: string) => setSort((s) => (s?.key !== key ? { key, asc: true } : s.asc ? { key, asc: false } : null));
 
   const change = (index: number, key: string, value: string | number | boolean) =>
     setDrafts((d) => d.map((r, i) => (i === index ? { ...r, [key]: value, _dirty: true } : r)));
@@ -111,20 +133,38 @@ export function SetupRows({ kind, columns, rows, keyField, emptyRow, addLabel, c
 
   return (
     <div>
+      {searchable && (
+        <label className="relative mb-3 block max-w-xs">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search" className={`${cell} pl-8`} />
+        </label>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] text-sm">
           <thead>
             <tr className="text-left text-xs uppercase tracking-wider text-muted">
-              {columns.map((c) => (
-                <th key={c.key} className="px-1 pb-2 font-medium" style={c.width ? { width: c.width } : undefined}>
-                  {c.label}
-                </th>
-              ))}
+              {columns.map((c) => {
+                const active = sort?.key === c.key;
+                const Icon = !active ? ArrowUpDown : sort.asc ? ArrowUp : ArrowDown;
+                return (
+                  <th
+                    key={c.key}
+                    aria-sort={active ? (sort.asc ? "ascending" : "descending") : undefined}
+                    className="px-1 pb-2 font-medium"
+                    style={c.width ? { width: c.width } : undefined}
+                  >
+                    <button type="button" onClick={() => toggleSort(c.key)} className="flex items-center gap-1 uppercase tracking-wider hover:text-fg">
+                      {c.label}
+                      <Icon className={`h-3 w-3 shrink-0 ${active ? "text-fg" : "opacity-40"}`} />
+                    </button>
+                  </th>
+                );
+              })}
               <th className="px-1 pb-2" />
             </tr>
           </thead>
           <tbody>
-            {drafts.map((row, i) => {
+            {visible.map(({ row, i }) => {
               const flagged = flag?.(row) ?? null;
               const expired = flagged !== null;
               return (
@@ -190,10 +230,10 @@ export function SetupRows({ kind, columns, rows, keyField, emptyRow, addLabel, c
               </tr>
               );
             })}
-            {drafts.length === 0 && (
+            {visible.length === 0 && (
               <tr>
                 <td colSpan={columns.length + 1} className="py-3 text-center text-muted">
-                  Nothing here yet.
+                  {drafts.length === 0 ? "Nothing here yet." : "No matches."}
                 </td>
               </tr>
             )}
