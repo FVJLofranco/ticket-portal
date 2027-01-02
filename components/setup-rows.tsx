@@ -139,10 +139,10 @@ export function SetupRows({ kind, columns, rows, keyField, emptyRow, addLabel, c
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search" className={`${cell} pl-8`} />
         </label>
       )}
-      <div className="overflow-x-auto">
+      <div className={`overflow-x-auto ${searchable ? "max-h-96 overflow-y-auto" : ""}`}>
         <table className="w-full min-w-[640px] text-sm">
           <thead>
-            <tr className="text-left text-xs uppercase tracking-wider text-muted">
+            <tr className="text-left text-xs uppercase tracking-wider text-muted [&>th]:sticky [&>th]:top-0 [&>th]:z-10 [&>th]:bg-card">
               {columns.map((c) => {
                 const active = sort?.key === c.key;
                 const Icon = !active ? ArrowUpDown : sort.asc ? ArrowUp : ArrowDown;

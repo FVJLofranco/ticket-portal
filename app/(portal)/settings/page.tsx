@@ -307,7 +307,7 @@ export default function TicketingSetupPage() {
             />
             <ImportUsers {...rowProps} />
             <p className="mt-2 text-xs text-muted">
-              An employee sees the tickets they created or are assigned to. A manager also sees the tickets of the users of their company.
+              An employee sees the tickets they created or are assigned to. A manager also sees the tickets of the users of their company. A user with a blank company sees all tickets.
             </p>
           </section>
 
@@ -347,8 +347,7 @@ export default function TicketingSetupPage() {
             "portal",
             "Portal",
             [
-              { key: "PortalBaseUrl", label: "Base URL", hint: "For example https://tickets.contoso.com" },
-              { key: "PortalLandingPage", label: "Landing page", hint: "For example login" },
+              { key: "PortalLandingPage", label: "Landing page" },
             ],
             <p className="mt-3 break-all text-sm">
               <span className={labelClass}>Portal link </span>
