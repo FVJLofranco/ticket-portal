@@ -68,6 +68,14 @@ class TicketingService {
     });
   }
 
+  // Adds new users only. One bad row raises an error, so none are added.
+  async ImportUsers(Rows: object[], CurrUserId: string) {
+    return bcClient.post<BCValue>(`${SERVICE}_ImportUsers`, {
+      _Payload: JSON.stringify({ Rows }),
+      _CurrUserId: CurrUserId,
+    });
+  }
+
   async DeleteSetupRow(Kind: string, Key: string, CurrUserId: string) {
     return bcClient.post<BCValue>(`${SERVICE}_DeleteSetupRow`, { _Kind: Kind, _Key: Key, _CurrUserId: CurrUserId });
   }

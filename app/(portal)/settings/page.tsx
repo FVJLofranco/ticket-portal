@@ -7,6 +7,7 @@ import { Save } from "lucide-react";
 import { api, apiError } from "@/lib/api";
 import { usePortalUser } from "@/components/portal-shell";
 import { SetupRows, type Column } from "@/components/setup-rows";
+import { ImportUsers } from "@/components/import-users";
 import type { SetupData } from "@/types/ticketing";
 
 type Form = Record<string, string | number | boolean>;
@@ -303,6 +304,7 @@ export default function TicketingSetupPage() {
               canShareLink
               {...rowProps}
             />
+            <ImportUsers {...rowProps} />
             <p className="mt-2 text-xs text-muted">
               An employee sees the tickets they created or are assigned to. A manager also sees the tickets of the users of their company.
             </p>
