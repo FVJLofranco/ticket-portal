@@ -28,5 +28,8 @@ export function downloadBase64(fileName: string, contentType: string, base64: st
 export function formatDateTime(value?: string) {
   if (!value) return "";
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleString();
+  // e.g. "Jan 2, 2027, 1:31 PM"
+  return Number.isNaN(d.getTime())
+    ? value
+    : d.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
 }
