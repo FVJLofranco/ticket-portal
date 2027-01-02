@@ -189,6 +189,8 @@ export function SetupRows({ kind, columns, rows, keyField, emptyRow, addLabel, c
                           min={c.type === "number" ? 0 : undefined}
                           value={String(value ?? "")}
                           disabled={locked}
+                          // A row just added takes the cursor, which also scrolls the list to it
+                          autoFocus={Boolean(row._new) && c === columns[0]}
                           onChange={(e) => change(i, c.key, c.type === "number" ? Number(e.target.value) : e.target.value)}
                           className={`${cell} ${expired ? "!border-red-500/60 !text-red-500" : ""}`}
                         />
