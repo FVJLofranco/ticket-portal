@@ -275,7 +275,7 @@ export default function TicketingSetupPage() {
           ])}
 
           <section className={card}>
-            <h2 className="mb-3 font-semibold">Admins</h2>
+            <h2 className="mb-3 font-semibold">Admins ({data.Admins.length})</h2>
             <SetupRows
               key={`admins-${version}`}
               kind="Admin"
@@ -291,7 +291,7 @@ export default function TicketingSetupPage() {
           </section>
 
           <section className={card}>
-            <h2 className="mb-3 font-semibold">Users</h2>
+            <h2 className="mb-3 font-semibold">Users ({data.Users.length})</h2>
             <SetupRows
               key={`users-${version}`}
               kind="User"
