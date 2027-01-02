@@ -477,17 +477,20 @@ export default function TicketPage() {
               </label>
             </div>
 
-            <div className="mt-3 flex items-center gap-2">
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={Boolean(ticket.Billable)}
-                  disabled={!(isAdmin && (isNew || canEditBillable)) || savingField === "Billable"}
-                  onChange={(e) => saveBillable(e.target.checked)}
-                />
-                <span className={label}>Billable</span>
-              </label>
-            </div>
+            {/* Users see this only once an admin has marked the ticket billable */}
+            {(isAdmin || ticket.Billable) && (
+              <div className="mt-3 flex items-center gap-2">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(ticket.Billable)}
+                    disabled={!(isAdmin && (isNew || canEditBillable)) || savingField === "Billable"}
+                    onChange={(e) => saveBillable(e.target.checked)}
+                  />
+                  <span className={label}>Billable</span>
+                </label>
+              </div>
+            )}
 
             {!isNew && isAdmin && (
               <label className="mt-3 block max-w-xs space-y-1">
