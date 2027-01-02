@@ -868,21 +868,26 @@ function Comments({
     }
   };
 
-  // A plain function (not a component) so the edit box keeps its focus while typing
-  const renderItem = (c: TicketComment, reply?: boolean) => (
-    <div key={c.EntryNo} className={`flex items-start gap-2 ${reply ? "ml-6" : ""}`}>
+  // A plain function (not a component) so the edit box keeps its focus while typing.
+  // My own messages sit on the right with my avatar, everyone else's on the left.
+  const renderItem = (c: TicketComment, reply?: boolean) => {
+    const mine = Boolean(me) && c["User Id"] === me;
+    return (
+    <div key={c.EntryNo} className={`flex items-start gap-2 ${mine ? "flex-row-reverse" : ""} ${reply ? (mine ? "mr-6" : "ml-6") : ""}`}>
     <Avatar name={c["User Id"]} />
     <div
-      className={`min-w-0 flex-1 rounded-lg border p-3 ${
+      className={`min-w-0 max-w-[80%] rounded-2xl border px-3 py-2 ${mine ? "rounded-tr-sm" : "rounded-tl-sm"} ${
         c.Kind === "ResolutionRequest"
           ? "border-amber-500/50 bg-amber-500/10"
           : c.Kind === "ResolutionAnswer" || c.Kind === "System"
             ? "border-line bg-hover italic"
-            : "border-line bg-card"
+            : mine
+              ? "border-accent/30 bg-accent-soft"
+              : "border-line bg-card"
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-        <span className="font-medium text-fg">{c["User Id"]}</span>
+        <span className="font-medium text-fg">{mine ? "You" : c["User Id"]}</span>
         <span>{formatDateTime(c.DateTime)}</span>
       </div>
       <p className="mt-1 whitespace-pre-wrap break-words text-sm">{c["Comment Text"]}</p>
@@ -925,7 +930,8 @@ function Comments({
       )}
     </div>
     </div>
-  );
+    );
+  };
 
   return (
     <section className="flex h-[28rem] flex-col overflow-hidden rounded-xl lg:h-auto lg:min-h-48 lg:flex-1 border border-line bg-hover shadow-card">
